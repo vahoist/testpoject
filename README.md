@@ -67,6 +67,8 @@ In repository settings, enable **Pages → Build and deployment → GitHub Actio
 
 The app is configured with the repository base path `/testpoject/`.
 
+The generated production output is also checked into `dist/`. After changing application files, run `npm run build` and commit the regenerated `dist/` output along with the source changes.
+
 ## PWA installation
 
 On supported browsers, use the browser menu and choose **Install app** or **Add to Home Screen**. Offline use shows an offline fallback and cached app assets; stale or unavailable live alert data is never presented as current.
