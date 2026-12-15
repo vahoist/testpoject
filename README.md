@@ -61,9 +61,9 @@ npm run test:e2e
 
 ## Deployment
 
-The GitHub Actions workflow `.github/workflows/deploy.yml` installs dependencies from `package-lock.json`, lint-checks and tests, builds the Vite app, and deploys `dist/` to GitHub Pages.
+The GitHub Actions workflow `.github/workflows/deploy.yml` validates pull requests and the `master` branch. It installs dependencies from `package-lock.json`, lint-checks and tests, builds the Vite app, and deploys `dist/` to GitHub Pages.
 
-In repository settings, enable **Pages → Build and deployment → GitHub Actions**. The production branch is `main`.
+In repository settings, enable **Pages → Build and deployment → GitHub Actions**. The production branch is `master`.
 
 The app is configured with the repository base path `/testpoject/`.
 
