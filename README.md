@@ -1,6 +1,6 @@
 # Ukraine Air Alert Map
 
-A public Progressive Web App for viewing the status of active public air-alert regions in Ukraine.
+A public Progressive Web App for viewing public regional air-alert status in Ukraine.
 
 **Live application:** https://vahoist.github.io/testpoject/
 
@@ -15,7 +15,7 @@ A public Progressive Web App for viewing the status of active public air-alert r
 - Place search through public Nominatim
 - Selected-point radius circle with persisted settings
 - Optional kilometer scale
-- Distance table for public alert regions
+- Regional alert table and distance to administrative center references
 - Configurable refresh interval (10-300 seconds; default 15)
 - Manual refresh, stale/error/offline states, and PWA installation
 
@@ -28,19 +28,20 @@ The primary adapter uses the public Siren wrapper for UkraineAlarm:
 - Upstream API: https://api.ukrainealarm.com/swagger/index.html
 - Wrapper limit: 50 requests per minute from an IP
 
-The source provides regional alert status, not verified individual target coordinates, target identity, or target direction. The app therefore:
+The source provides regional alert status, not verified individual target coordinates, target identity, or target direction. The supplied browser capture shows the alert request failing, consistent with a CORS restriction; the UI explicitly reports source unavailability instead of fabricating data. The app therefore:
 
 - Does not draw target markers when coordinates are unavailable
 - Displays administrative region-reference markers only
 - Calls them `Air alert region`, never individual targets
 - Does not calculate or draw trajectories
 - Does not represent region-reference distances as target distances
+- Does not use unverified proxies or hidden API keys
 
 See [DATA_SOURCES.md](DATA_SOURCES.md) for attribution and research details.
 
 ## Refresh behavior
 
-Refresh starts 15 seconds by default and pauses while the browser page is hidden. Requests have a 12-second timeout and overlap is prevented. At least 15 minutes old data is displayed as stale. Source failures preserve last valid in-memory data and show an unavailable warning.
+The browser checks the selected source every 15 seconds by default and pauses while the page is hidden. Requests have a 12-second timeout and overlap is prevented. The source limit is 50 requests per minute per IP. Source failures preserve the last valid in-memory data and show an unavailable warning. The 15-second browser refresh cannot bypass the source's CORS policy.
 
 ## Local development
 

@@ -21,4 +21,11 @@ describe('Siren source normalization', () => {
     expect(targets[0].latitude).toBeNull()
     expect(targets[0].longitude).toBeNull()
   })
+
+  it('does not substitute a receipt time when the source has no observation timestamp', () => {
+    const targets = normalizeSirenRecords([
+      { id: '12', name_en: 'Lviv oblast', active: true }
+    ], '2026-12-15T18:00:00Z')
+    expect(targets[0].observedAt).toBeNull()
+  })
 })

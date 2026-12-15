@@ -12,6 +12,16 @@ The wrapper is a public HTTP adapter around an official/established alert API. I
 
 The source does **not** provide individual target coordinates, target types, speed, heading, or stable target identity. The app intentionally omits target markers. Regional alert status is shown instead.
 
+The browser requests this public endpoint directly. The supplied browser network capture shows the JSON request failing, and no `Access-Control-Allow-Origin` header is visible in the captured response headers. This is consistent with browser CORS blocking the response. The app reports the source failure and does not substitute fake data. A static Pages site cannot relay that request itself.
+
+## Other requested APIs
+
+- `api.ukrainealarm.com` is the official API documented by UkraineAlarm. The public client documentation requires an API key; no key is embedded in this static app.
+- `alerts.in.ua` also documents API access through a request/token flow. The anonymous browser endpoint, CORS behavior, and licensing could not be verified from this environment.
+- `map.ukrainianalarm.com` could not be reached from this environment because public DNS resolution failed. No documented, anonymous, browser-readable API or terms could be confirmed, so it is not used.
+
+No verified no-registration, browser-readable source providing individual air-target positions was identified. Public regional-alert APIs are not substitutes for such a source.
+
 ## Regional reference locations
 
 Administrative center coordinates are used only as map references for active regions. They are not target locations.
@@ -34,3 +44,9 @@ The `ua-geo` code itself is MIT; the data has separate ODbL/official open-data t
 - Policy: https://operations.osmfoundation.org/policies/nominatim/
 
 Search queries are sent to Nominatim only after the user submits the place-search form. Selected map coordinates are not sent.
+
+## Repository hosting and runtime
+
+- GitHub Pages is configured to publish via GitHub Actions from the `master` branch.
+- The deploy workflow builds the static app and publishes `dist/`; Codespaces is not used as production hosting.
+- No paid services, API keys, or third-party CORS proxies are configured.
