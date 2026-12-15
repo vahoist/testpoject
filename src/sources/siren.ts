@@ -48,7 +48,7 @@ export function normalizeSirenRecords(records: unknown[], receivedAt: string): T
     const id = pickString(record, ['regionId', 'region_id', 'id']) ?? `region:${englishName}`
     const observedText = pickString(record, ['changed', 'startedAt', 'startDate', 'lastUpdate', 'createdAt'])
     const observed = observedText ? new Date(observedText) : null
-    const observedAt = observed && !Number.isNaN(observed.getTime()) ? observed.toISOString() : receivedAt
+    const observedAt = observed && !Number.isNaN(observed.getTime()) ? observed.toISOString() : null
     const latitude = regionReferences[englishName]?.[0] ?? null
     const longitude = regionReferences[englishName]?.[1] ?? null
     targets.push({
@@ -61,7 +61,7 @@ export function normalizeSirenRecords(records: unknown[], receivedAt: string): T
       source: SOURCE_NAME,
       sourceUrl: SOURCE_URL,
       confidence: null,
-      isStale: Date.now() - new Date(observedAt).getTime() > FRESHNESS_MS,
+      isStale: observedAt !== null && Date.now() - new Date(observedAt).getTime() > FRESHNESS_MS,
       displayName: name,
       locationKind: latitude !== null ? 'alert-region-reference' : 'unknown'
     })
@@ -89,14 +89,17 @@ export async function fetchSirenSnapshot(signal: AbortSignal): Promise<SourceSna
     if (!response.ok) throw new Error(`Source returned HTTP ${response.status}`)
     const json: unknown = await response.json()
     const receivedAt = new Date().toISOString()
-    const records = Array.isArray(json) ? json : (typeof json === 'object' && json !== null
-      ? ((json as Record<string, unknown>).alerts as unknown[]) ?? []
-      : [])
-    if (!Array.isArray(records)) throw new Error('Unexpected source response')
+    const records = Array.isArray(json)
+      ? json
+      : typeof json === 'object' && json !== null
+        ? (json as Record<string, unknown>).alerts
+        : null
+    if (!Array.isArray(records)) throw new Error('Unexpected source response: expected an alert list')
 
     const targets = normalizeSirenRecords(records, receivedAt)
     let newest: Date | null = null
     for (const target of targets) {
+      if (!target.observedAt) continue
       const observed = new Date(target.observedAt)
       if (!Number.isNaN(observed.getTime()) && (!newest || observed > newest)) newest = observed
     }
@@ -107,12 +110,16 @@ export async function fetchSirenSnapshot(signal: AbortSignal): Promise<SourceSna
       : 'live'
     return { targets, sourceStatus, sourceError: null, sourceObservedAt, receivedAt }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Source request failed'
+    const message = error instanceof TypeError
+      ? 'Browser access to the public alert API failed. This may be a network or cross-origin (CORS) restriction.'
+      : error instanceof DOMException && error.name === 'AbortError'
+        ? 'The public alert API request timed out.'
+        : error instanceof Error ? error.message : 'Source request failed'
     return {
       targets: [],
       sourceStatus: 'unavailable',
       sourceError: message,
-      receivedAt: new Date().toISOString(),
+      receivedAt: null,
       sourceObservedAt: null
     }
   } finally {

@@ -3,7 +3,7 @@ export interface TargetObservation {
   type: string | null
   latitude: number | null
   longitude: number | null
-  observedAt: string
+  observedAt: string | null
   receivedAt: string
   source: string
   sourceUrl: string
@@ -18,5 +18,5 @@ export interface SourceSnapshot {
   sourceStatus: 'live' | 'stale' | 'unavailable'
   sourceError: string | null
   sourceObservedAt: string | null
-  receivedAt: string
+  receivedAt: string | null
 }

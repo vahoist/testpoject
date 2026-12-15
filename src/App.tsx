@@ -4,6 +4,7 @@ import L from 'leaflet'
 import { fetchSirenSnapshot } from './sources/siren'
 import { haversineKm } from './lib/distance'
 import { getTrend, type Trend } from './lib/trends'
+import { isObservationStale } from './lib/freshness'
 
 type SortMode = 'distance-asc' | 'distance-desc' | 'type'
 
@@ -84,9 +85,11 @@ function App() {
       setSnapshot(previous => {
         if (result.sourceStatus === 'unavailable') {
           setLiveUpdate('Source refresh failed')
-          return previous ? { ...previous, sourceStatus: 'unavailable', sourceError: result.sourceError, receivedAt: result.receivedAt } : result
+          return previous ? { ...previous, sourceStatus: 'unavailable', sourceError: result.sourceError } : result
         }
-        setLiveUpdate(`Source refreshed at ${new Date(result.receivedAt).toLocaleTimeString()}`)
+        setLiveUpdate(result.receivedAt
+          ? `Source refreshed at ${new Date(result.receivedAt).toLocaleTimeString()}`
+          : 'Source refreshed')
         return result
       })
     } finally {
@@ -187,17 +190,18 @@ function App() {
 
   const rows = useMemo(() => {
     const targets = snapshot?.targets ?? []
+    const snapshotIsStale = snapshot?.receivedAt ? isObservationStale(snapshot.receivedAt) : false
     const next = targets.map(target => {
       const distance = selectedPoint && target.latitude !== null && target.longitude !== null
         ? haversineKm(selectedPoint.latitude, selectedPoint.longitude, target.latitude, target.longitude)
         : null
       const previous = target.id ? previousDistances.current.get(target.id) : undefined
       let trend: Trend = 'none'
-      if (distance !== null) {
+      if (distance !== null && target.locationKind === 'target') {
         trend = getTrend(distance, previous)
         previousDistances.current.set(target.id, distance)
       }
-      return { target, distance, trend }
+      return { target, distance, trend, isStale: target.isStale || snapshotIsStale }
     })
     return next.sort((a, b) => {
       if (sortMode === 'type') return (a.target.type ?? '').localeCompare(b.target.type ?? '')
@@ -216,15 +220,16 @@ function App() {
         </div>
         <div className={`status-pill ${snapshot?.sourceStatus ?? 'unavailable'}`} role="status">
           <span className="status-dot" />
-          {snapshot?.sourceStatus === 'live' ? 'Live alert status' :
+          {snapshot?.sourceStatus === 'live' ? 'Source reachable' :
             snapshot?.sourceStatus === 'stale' ? 'Stale data' :
               snapshot?.sourceStatus === 'unavailable' ? 'Source unavailable' : 'Checking source'}
         </div>
       </header>
 
       <section className="warning-banner" role="note">
-        <strong>Informational only.</strong> This app shows public air-alert region status, not verified target locations.
-        It is not a substitute for official alerts or emergency instructions.
+        <strong>Regional alerts only — no individual air-target tracking.</strong> The selected public source reports
+        regional air alerts; it does not provide verified aircraft positions, target identities, or trajectories.
+        This app is informational only and is not a substitute for official alerts or emergency instructions.
       </section>
 
       <div className="app-grid">
@@ -343,6 +348,7 @@ function App() {
               <dt>Last successful update</dt>
               <dd>{formatTime(snapshot?.receivedAt ?? null)}</dd>
             </dl>
+            <p className="source-rate-note">Source limit: 50 requests per minute. The default 15-second refresh uses about 4 requests per minute.</p>
             <button type="button" onClick={() => void refresh()} disabled={loading}>
               {loading ? 'Refreshing…' : 'Refresh now'}
             </button>
@@ -353,8 +359,14 @@ function App() {
       <section className="distance-section" aria-labelledby="distance-heading">
         <div className="table-heading">
           <div>
-            <h2 id="distance-heading">Available observations</h2>
-            <p>Distances to selected region-reference points are shown only for comparison; target positions are unavailable.</p>
+            <h2 id="distance-heading">Active air-alert regions</h2>
+            <p className="alert-count">
+              {snapshot?.sourceStatus === 'live' ? `${rows.length} active region alert${rows.length === 1 ? '' : 's'} reported` : 'Alert count unavailable'}
+            </p>
+            <p>
+              This source reports regional alert status only, not individual air targets. Map points and distances
+              refer to administrative region centers, never aircraft positions.
+            </p>
           </div>
           <label>
             <span>Distance to source</span>
@@ -368,8 +380,8 @@ function App() {
         </div>
 
         {loading && <p className="loading" role="status">Refreshing source…</p>}
-        {snapshot?.sourceStatus === 'stale' && (
-          <p className="stale-warning" role="alert">Stale data: observations exceed the 15-minute freshness threshold.</p>
+        {(snapshot?.sourceStatus === 'stale' || (snapshot?.receivedAt && isObservationStale(snapshot.receivedAt))) && (
+          <p className="stale-warning" role="alert">Stale data: the last successful source update or observation timestamp exceeds the 15-minute freshness threshold.</p>
         )}
         {snapshot?.sourceStatus === 'unavailable' && (
           <p className="source-warning" role="alert">
@@ -378,7 +390,13 @@ function App() {
         )}
 
         {rows.length === 0 ? (
-          <p className="empty-state">No valid observations are currently available.</p>
+          <p className="empty-state">
+            {snapshot?.sourceStatus === 'unavailable'
+              ? 'No current regional alert data is available from the source. This source does not provide individual target positions.'
+              : snapshot?.sourceStatus === 'live'
+                ? 'The source currently lists no active regional alerts. It does not provide individual target positions.'
+                : 'Waiting for regional alert data from the source.'}
+          </p>
         ) : (
           <div className="table-scroll">
             <table>
@@ -394,19 +412,19 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ target, distance, trend }) => (
+                {rows.map(({ target, distance, trend, isStale }) => (
                   <tr key={target.id} className={trend}>
                     <td><span aria-hidden="true">⚠</span> {target.type ?? 'Unknown'}</td>
                     <td>{target.displayName}</td>
                     <td><a href={target.sourceUrl} target="_blank" rel="noreferrer">Siren wrapper</a></td>
                     <td>{formatTime(target.observedAt)}</td>
-                    <td>{target.isStale ? 'Stale' : 'Fresh'}</td>
+                    <td>{isStale ? 'Stale' : target.observedAt ? 'Timestamp available' : 'Time unavailable'}</td>
                     <td>{distance !== null ? `${distance.toFixed(1)} km` : 'Unavailable'}</td>
-                    <td>
-                      {trend === 'decreased' ? '↓ Decreased' :
+                    <td>{target.locationKind === 'target'
+                      ? trend === 'decreased' ? '↓ Decreased' :
                         trend === 'increased' ? '↑ Increased' :
-                          trend === 'unchanged' ? '— Unchanged' : '— No previous observation'}
-                    </td>
+                          trend === 'unchanged' ? '— Unchanged' : '— No previous observation'
+                      : '— Not provided by source'}</td>
                   </tr>
                 ))}
               </tbody>
