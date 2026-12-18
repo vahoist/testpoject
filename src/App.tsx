@@ -8,9 +8,9 @@ import { isObservationStale } from './lib/freshness'
 
 type SortMode = 'distance-asc' | 'distance-desc' | 'type'
 
-const DEFAULT_REFRESH = 15
-const MIN_REFRESH = 10
-const MAX_REFRESH = 300
+const DEFAULT_REFRESH = 300
+const MIN_REFRESH = 60
+const MAX_REFRESH = 900
 const DEFAULT_RADIUS = 100
 const MIN_RADIUS = 10
 const MAX_RADIUS = 1000
@@ -348,7 +348,7 @@ function App() {
               <dt>Last successful update</dt>
               <dd>{formatTime(snapshot?.receivedAt ?? null)}</dd>
             </dl>
-            <p className="source-rate-note">Source limit: 50 requests per minute. The default 15-second refresh uses about 4 requests per minute.</p>
+            <p className="source-rate-note">The public feed is fetched by GitHub Actions about every 5 minutes. This setting controls how often this page checks its published snapshot; it does not increase upstream update frequency.</p>
             <button type="button" onClick={() => void refresh()} disabled={loading}>
               {loading ? 'Refreshing…' : 'Refresh now'}
             </button>

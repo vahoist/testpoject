@@ -23,8 +23,13 @@ export default defineConfig({
         ]
       },
       workbox: {
+        globIgnores: ['**/alert-snapshot.json'],
         navigateFallback: '/testpoject/offline.html',
-        navigateFallbackDenylist: [/^\/testpoject\/(api|assets)/]
+        navigateFallbackDenylist: [/^\/testpoject\/(api|assets)/],
+        runtimeCaching: [{
+          urlPattern: /\/alert-snapshot\.json$/,
+          handler: 'NetworkOnly'
+        }]
       }
     })
   ]

@@ -19,6 +19,10 @@ Reviewed `instructions/instructions.md`, `README.md`, `DATA_SOURCES.md`, the Act
 
 No application-code change is justified by the source research. Adding a new target feed, proxy, or guessed target markers would violate the instructions' reliability rules. The useful update is documentation: record the hosting recommendation, source capabilities, uncertainty, and a backend decision boundary in `RESEARCH_SOLUTION.md`.
 
+## Critical review of the previous response
+
+The previous response correctly identified that the direct browser request failed CORS and that the source contains regional alerts rather than target tracks. It failed the user's goal by stopping at documentation: the public site remained functionally broken while repeatedly issuing requests guaranteed to fail in the shown browser. It also overstated the inability to use GitHub: SSH push worked, while PR creation was unavailable in the tools. It should have proposed and implemented a same-origin server-side snapshot path or another concrete deployment fix, and clearly separated verified facts from conclusions. The follow-up change adds that snapshot path via scheduled Actions; this remains dependent on scheduled workflow execution and is not real-time telemetry.
+
 ## Critical review of documentation change
 
 - Source capability statements are constrained to published endpoint descriptions; no claim is made that API coverage or terms have been fully established.
