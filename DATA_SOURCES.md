@@ -12,7 +12,7 @@ The wrapper is a public HTTP adapter around an official/established alert API. I
 
 The source does **not** provide individual target coordinates, target types, speed, heading, or stable target identity. The app intentionally omits target markers. Regional alert status is shown instead.
 
-The browser requests this public endpoint directly. The supplied browser network capture shows the JSON request failing, and no `Access-Control-Allow-Origin` header is visible in the captured response headers. This is consistent with browser CORS blocking the response. The app reports the source failure and does not substitute fake data. A static Pages site cannot relay that request itself.
+The browser cannot request this endpoint directly because the service does not return an `Access-Control-Allow-Origin` header for the Pages origin. GitHub Actions fetches it on a five-minute schedule and publishes a same-origin static JSON snapshot with the site. This avoids browser CORS and requires no API key. Scheduled workflows may be delayed or skipped; the app exposes the snapshot timestamp and marks it stale after 15 minutes. A failed fetch publishes an unavailable snapshot rather than fabricated data.
 
 ## Other requested APIs
 

@@ -41,7 +41,7 @@ See [DATA_SOURCES.md](DATA_SOURCES.md) for attribution and research details.
 
 ## Refresh behavior
 
-The browser checks the selected source every 15 seconds by default and pauses while the page is hidden. Requests have a 12-second timeout and overlap is prevented. The source limit is 50 requests per minute per IP. Source failures preserve the last valid in-memory data and show an unavailable warning. The 15-second browser refresh cannot bypass the source's CORS policy.
+GitHub Actions fetches the public alert source about every 5 minutes and publishes a same-origin JSON snapshot with the site. The browser checks that snapshot every 5 minutes by default (configurable from 1 to 15 minutes) and pauses while hidden. The browser no longer calls the upstream API directly, avoiding its CORS restriction. Scheduled Actions can be delayed or skipped, so the UI reports snapshot timestamps and marks old data stale. An upstream fetch failure is published as unavailable rather than being presented as live.
 
 ## Local development
 
