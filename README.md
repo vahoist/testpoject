@@ -1,29 +1,44 @@
 # Ukraine Air Alert Map
 
-A public Progressive Web App for viewing public regional air-alert status in Ukraine.
+A public Progressive Web App showing approximate air objects (drones, missiles, bombs) and regional air alerts over Ukraine.
 
 **Live application:** https://vahoist.github.io/testpoject/
 
-> **Warning:** This app is informational only and is not a substitute for official alerts or emergency instructions. Public sources do not provide verified coordinates for individual air targets.
+> **Warning:** This app is informational only and is not a substitute for official alerts or emergency instructions. Air-object positions are approximate, derived by mapa.ua from open-source monitoring reports — not official or radar data — and may be minutes to hours old.
 
 [![Deploy](https://github.com/vahoist/testpoject/actions/workflows/deploy.yml/badge.svg)](https://github.com/vahoist/testpoject/actions/workflows/deploy.yml)
 [![CI](https://github.com/vahoist/testpoject/actions/workflows/ci.yml/badge.svg)](https://github.com/vahoist/testpoject/actions/workflows/ci.yml)
 
 ## Supported features
 
-- Responsive Leaflet/OpenStreetMap view centred on Ukraine (table becomes a card list on phones)
-- Active alerts for oblasts, districts and communities, each with its source-provided alert type
+- Responsive Leaflet/OpenStreetMap view centred on Ukraine (tables become card lists on phones)
+- **Air objects** from mapa.ua: markers by type (D drone, M missile, B bomb, ? unclassified), geodesic trajectories along
+  the source-provided heading (configurable length), speed, source report text, and time of the last report
+- Distance from the selected point to every object, with the requested trend colours: **red = distance decreased**,
+  **green = increased**, neutral otherwise
+- Only `active` objects are shown; stale ones (last report > 15 min) are hidden unless "Show stale air objects" is on
+- **Regional alerts** for oblasts, districts and communities, each with its source-provided alert type
   (air raid, artillery, urban combat, …) and resolved to its oblast's administrative-centre reference marker
 - Manual point selection, place search (Nominatim), and clear/change controls
 - Geodesic selected-point radius circle with persisted settings; optional kilometre scale
-- Distances to region references, sortable by distance or type
-- Configurable refresh interval (1–15 minutes; default 5), manual refresh, automatic backoff after errors
+- Sorting by distance to the selected point or by type
+- Refresh: air objects every 15 s (10–300 s), regional alerts every 5 min (1–15 min); manual refresh; backoff after errors
 - Explicit live / stale / unavailable / offline states; last valid data kept and labelled when a refresh fails
 - Installable PWA with offline app shell
 
-## Data source and limitation
+## Data sources and limitations
 
-The primary adapter uses the public Siren wrapper for UkraineAlarm:
+### Air objects — mapa.ua
+
+- API: https://mapa.ua/api/v1/current (docs: https://mapa.ua/docs/) — no key; CORS open, so the browser calls it directly
+- Approximate positions derived from open-source monitoring reports, **not official**. Objects often have their last
+  report tens of minutes to hours earlier; each object's freshness comes from its own `last_seen`.
+- `lost`, `eliminated` and `hit_target` objects are not shown (not current, or interceptions/impacts).
+- Only `/current` is used; endpoints that would send your location (`/nearby`, push) are not called.
+
+### Regional alerts — Siren / UkraineAlarm
+
+The regional adapter uses the public Siren wrapper for UkraineAlarm:
 
 - Alerts: https://siren.pp.ua/api/v3/alerts — region tree: https://siren.pp.ua/api/v3/regions
 - Wrapper source: https://github.com/PaulAnnekov/uasiren (documented limit: 50 requests/minute/IP)
@@ -36,15 +51,17 @@ The source provides **regional alert status**, not individual target coordinates
 - Never calculates trajectories or distance trends for references
 - Shows "Location unknown (no marker)" when a region cannot be resolved, instead of guessing
 
-[mapa.ua](https://mapa.ua/docs/) offers an open, browser-accessible API with approximate per-object positions derived from
-open sources; it was evaluated but is not integrated yet. See [DATA_SOURCES.md](DATA_SOURCES.md) for that evaluation,
-attribution, and the other sources.
+See [DATA_SOURCES.md](DATA_SOURCES.md) for the source evaluation and attribution, and
+[docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) for the current state, open issues and decisions.
 
 ## Refresh behavior
 
 ```
-GitHub Actions cron (≈5 min) ──► siren.pp.ua ──► alert-snapshot.json ──► GitHub Pages ──► browser polls (default 5 min)
+Air objects:     browser ──► mapa.ua /api/v1/current                                   (every 15 s by default)
+Regional alerts: GitHub Actions cron (≈5 min) ──► siren.pp.ua ──► alert-snapshot.json ──► GitHub Pages ──► browser (5 min)
 ```
+
+- mapa.ua: the feed is stale if its timestamp is older than 5 minutes; each object is stale 15 minutes after its last report.
 
 - The browser cannot call Siren directly (no CORS headers), so a scheduled workflow publishes a same-origin snapshot.
 - Freshness is measured from when the snapshot was fetched (`fetchedAt`). Data older than 15 minutes is shown as
@@ -93,16 +110,20 @@ shell loads and shows an "offline" status; stale or unavailable alert data is ne
 ## Privacy and security
 
 - No analytics or personal-data collection; no API keys are used or committed
-- Strict Content-Security-Policy in the production build (scripts from self only; network only to OSM tiles and Nominatim)
+- Strict Content-Security-Policy in the production build (scripts from self only; network only to OSM tiles, Nominatim
+  and mapa.ua)
 - Place searches are sent to public Nominatim/OpenStreetMap and are subject to Nominatim usage terms
 - Map tiles are requested from OpenStreetMap
-- Alert data is fetched by GitHub Actions, not by your browser; selected coordinates never leave the browser
+- Your browser requests `https://mapa.ua/api/v1/current` (mapa.ua sees your IP address, like any website; no location,
+  cookies or referrer are sent). Regional alerts are fetched by GitHub Actions, not by your browser.
+- Selected coordinates never leave the browser
 
 ## Known limitations
 
-- Individual target coordinates, type, speed, heading, and live movement are unavailable from the source
+- Air-object positions are approximate and often old; only a few objects have a report from the last 15 minutes at any time
+- mapa.ua may rate-limit heavy use through Cloudflare; the app then shows "Air objects: Unavailable" and backs off
 - Markers are oblast-centre references; a district alert far from the centre is still drawn at the centre
-- Update latency depends on GitHub Actions scheduling (see Refresh behavior)
+- Regional-alert latency depends on GitHub Actions scheduling (see Refresh behavior)
 - Place search can fail independently; manual map selection remains available
 
 ## License
@@ -111,3 +132,4 @@ Application code is licensed under the MIT License. Data and third-party assets 
 
 - OpenStreetMap tiles and reference coordinates: ODbL 1.0 / OpenStreetMap attribution
 - Siren wrapper and upstream service: see the links and terms in [DATA_SOURCES.md](DATA_SOURCES.md)
+- mapa.ua data: © MAPA.UA; open for personal and open-data use per https://mapa.ua/docs/ (large-scale public use: request a key)

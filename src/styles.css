@@ -115,3 +115,23 @@ footer { color: #526170; font-size: 0.85rem; padding: 8px 4px 16px; }
   /* Visible label only; "/ \"\"" hides it from assistive tech, which already announces the column header. */
   td::before { content: attr(data-label); content: attr(data-label) / ""; font-weight: 700; color: #46525e; }
 }
+
+/* Air objects (mapa.ua). Category = colour + letter, so meaning never relies on colour alone. */
+.status-pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.air-icon span, .type-badge { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 800; }
+.air-icon span { width: 28px; height: 28px; border: 2px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 45%); font-size: 14px; }
+.type-badge { width: 20px; height: 20px; font-size: 11px; vertical-align: middle; }
+.air-drone span, .type-badge.air-drone { background: #b42318; }
+.air-missile span, .type-badge.air-missile { background: #5b21b6; }
+.air-bomb span, .type-badge.air-bomb { background: #7c4a03; }
+.air-unknown span, .type-badge.air-unknown { background: #4b5563; }
+.type-badge.region { background: #d97706; }
+.air-icon.stale span { opacity: 0.5; border-style: dashed; }
+tr.stale-row td { color: #6b7785; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; font-size: 0.85rem; color: #46525e; }
+.map-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.legend-line { display: inline-block; width: 22px; border-top: 2px dashed #7a1f1f; }
+@media (max-width: 620px) {
+  .app-header { flex-wrap: wrap; }
+  .status-pills { justify-content: flex-start; }
+}

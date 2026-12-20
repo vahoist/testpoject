@@ -12,7 +12,7 @@ const CONTENT_SECURITY_POLICY = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'", // Leaflet positions tiles/markers with inline styles
   "img-src 'self' data: https://tile.openstreetmap.org",
-  "connect-src 'self' https://nominatim.openstreetmap.org",
+  "connect-src 'self' https://nominatim.openstreetmap.org https://mapa.ua",
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",

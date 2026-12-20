@@ -35,12 +35,13 @@ function useOnline() {
  * Polls a source adapter: no overlapping requests, pauses while the page is
  * hidden, backs off after consecutive failures, and keeps the last valid data.
  */
-export function useAlertFeed(adapter: SourceAdapter, refreshSeconds: number) {
+export function useAlertFeed(adapter: SourceAdapter, refreshSeconds: number, label = adapter.name) {
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null)
   const [loading, setLoading] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const [completed, setCompleted] = useState(0)
   const failures = useRef(0)
+  const lastOutcome = useRef<'ok' | 'failed' | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const visible = useDocumentVisible()
   const online = useOnline()
@@ -55,9 +56,12 @@ export function useAlertFeed(adapter: SourceAdapter, refreshSeconds: number) {
       if (controller.signal.aborted) return
       failures.current = result.sourceStatus === 'unavailable' ? failures.current + 1 : 0
       setSnapshot(previous => mergeSnapshot(previous, result))
-      setAnnouncement(result.sourceStatus === 'unavailable'
-        ? 'Source refresh failed'
-        : `Source refreshed; data fetched at ${new Date(result.receivedAt ?? Date.now()).toLocaleTimeString()}`)
+      // Announce only the first result and changes between success and failure, not every poll.
+      const outcome = result.sourceStatus === 'unavailable' ? 'failed' : 'ok'
+      if (outcome !== lastOutcome.current) {
+        setAnnouncement(outcome === 'failed' ? `${label}: refresh failed` : `${label}: data loaded`)
+        lastOutcome.current = outcome
+      }
     } catch {
       // Aborted (unmount or superseded); nothing to report.
     } finally {
@@ -67,7 +71,7 @@ export function useAlertFeed(adapter: SourceAdapter, refreshSeconds: number) {
         setCompleted(count => count + 1)
       }
     }
-  }, [adapter])
+  }, [adapter, label])
 
   // Initial load, plus an immediate refresh when the page becomes visible or the network returns.
   useEffect(() => {

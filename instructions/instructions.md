@@ -70,23 +70,6 @@ Before coding:
 - Preserve the latest valid observation in memory and mark it stale when it exceeds the configured freshness threshold.
 - Keep source and update timestamps visible in the UI.
 
-### Recommended internal target model
-
-Use a typed model equivalent to:
-
-- `id`: stable target identifier when available.
-- `type`: target type, if supplied by the source.
-- `latitude`: valid latitude.
-- `longitude`: valid longitude.
-- `observedAt`: source observation timestamp.
-- `receivedAt`: time the app received the data.
-- `source`: source name.
-- `sourceUrl`: source URL.
-- `confidence`: optional source-provided confidence.
-- `isStale`: derived freshness flag.
-
-Do not add fields that imply certainty when the source does not provide them.
-
 ## Application Architecture
 
 Use a modern, maintainable frontend stack with:
