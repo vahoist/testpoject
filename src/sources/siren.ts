@@ -1,6 +1,7 @@
 import type { SourceSnapshot, TargetObservation } from '../types'
 
-const SOURCE_URL = 'https://siren.pp.ua/api/v3/alerts'
+const SOURCE_URL = `${import.meta.env.BASE_URL}alert-snapshot.json`
+const UPSTREAM_URL = 'https://siren.pp.ua/api/v3/alerts'
 const SOURCE_NAME = 'Siren public Ukraine alarm wrapper'
 const FRESHNESS_MS = 15 * 60 * 1000
 
@@ -59,7 +60,7 @@ export function normalizeSirenRecords(records: unknown[], receivedAt: string): T
       observedAt,
       receivedAt,
       source: SOURCE_NAME,
-      sourceUrl: SOURCE_URL,
+      sourceUrl: UPSTREAM_URL,
       confidence: null,
       isStale: observedAt !== null && Date.now() - new Date(observedAt).getTime() > FRESHNESS_MS,
       displayName: name,
@@ -82,18 +83,19 @@ export async function fetchSirenSnapshot(signal: AbortSignal): Promise<SourceSna
   const timeout = window.setTimeout(() => controller.abort(), 12_000)
   const combined = AbortSignal.any([signal, controller.signal])
   try {
-    const response = await fetch(SOURCE_URL, {
+    const response = await fetch(`${SOURCE_URL}?_=${Date.now()}`, {
       signal: combined,
+      cache: 'no-store',
       headers: { Accept: 'application/json' }
     })
-    if (!response.ok) throw new Error(`Source returned HTTP ${response.status}`)
+    if (!response.ok) throw new Error(`Alert snapshot returned HTTP ${response.status}`)
     const json: unknown = await response.json()
-    const receivedAt = new Date().toISOString()
-    const records = Array.isArray(json)
-      ? json
-      : typeof json === 'object' && json !== null
-        ? (json as Record<string, unknown>).alerts
-        : null
+    if (!json || typeof json !== 'object') throw new Error('Unexpected alert snapshot')
+    const snapshot = json as { fetchedAt?: unknown; records?: unknown; error?: unknown }
+    if (typeof snapshot.error === 'string' && snapshot.error) throw new Error(`Upstream source unavailable: ${snapshot.error}`)
+    const records = snapshot.records
+    const receivedAt = typeof snapshot.fetchedAt === 'string' ? snapshot.fetchedAt : ''
+    if (!receivedAt || Number.isNaN(new Date(receivedAt).getTime())) throw new Error('Snapshot has no valid fetch timestamp')
     if (!Array.isArray(records)) throw new Error('Unexpected source response: expected an alert list')
 
     const targets = normalizeSirenRecords(records, receivedAt)
@@ -105,7 +107,8 @@ export async function fetchSirenSnapshot(signal: AbortSignal): Promise<SourceSna
     }
 
     const sourceObservedAt = newest?.toISOString() ?? null
-    const sourceStatus = targets.length > 0 && targets.every(target => target.isStale)
+    const sourceStatus = Date.now() - new Date(receivedAt).getTime() > FRESHNESS_MS ||
+      (targets.length > 0 && targets.every(target => target.isStale))
       ? 'stale'
       : 'live'
     return { targets, sourceStatus, sourceError: null, sourceObservedAt, receivedAt }
