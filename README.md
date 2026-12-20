@@ -36,7 +36,9 @@ The source provides **regional alert status**, not individual target coordinates
 - Never calculates trajectories or distance trends for references
 - Shows "Location unknown (no marker)" when a region cannot be resolved, instead of guessing
 
-See [DATA_SOURCES.md](DATA_SOURCES.md) for attribution and research details.
+[mapa.ua](https://mapa.ua/docs/) offers an open, browser-accessible API with approximate per-object positions derived from
+open sources; it was evaluated but is not integrated yet. See [DATA_SOURCES.md](DATA_SOURCES.md) for that evaluation,
+attribution, and the other sources.
 
 ## Refresh behavior
 
@@ -51,7 +53,7 @@ GitHub Actions cron (≈5 min) ──► siren.pp.ua ──► alert-snapshot.js
   so they age into "stale" instead of disappearing or looking live.
 - Polling pauses while the tab is hidden, never overlaps, retries with bounded backoff, and slows down after failures.
 - GitHub may delay or skip scheduled runs and disables schedules after 60 days of repository inactivity, so real latency is
-  roughly 5–20 minutes. True near-realtime needs a small always-on relay; see [RESEARCH_SOLUTION.md](RESEARCH_SOLUTION.md).
+  roughly 5–20 minutes. True near-realtime needs a small always-on relay; see [DATA_SOURCES.md](DATA_SOURCES.md#hosting).
 
 ## Local development
 

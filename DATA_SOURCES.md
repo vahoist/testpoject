@@ -18,13 +18,46 @@ The browser cannot request this endpoint directly because the service does not r
 
 Each alert record has `regionId`, `regionType` (`State` / `District` / `Community`), `regionName` (Ukrainian), `regionEngName` (may be empty), `lastUpdate`, and `activeAlerts[]` with `type` (`AIR`, `ARTILLERY`, `URBAN_FIGHTS`, …). `lastUpdate` is the time of the last status change, not a freshness indicator: some alerts have been active since 2022. The `/regions` tree maps every district and community to its State-level region; region ID `0` is a test region and is ignored.
 
-## Other requested APIs
+## Evaluated sources
 
-- `api.ukrainealarm.com` is the official API documented by UkraineAlarm. The public client documentation requires an API key; no key is embedded in this static app.
-- `alerts.in.ua` also documents API access through a request/token flow. The anonymous browser endpoint, CORS behavior, and licensing could not be verified from this environment.
-- `map.ukrainianalarm.com` could not be reached from this environment because public DNS resolution failed. No documented, anonymous, browser-readable API or terms could be confirmed, so it is not used.
+| Source | Data | Access | Browser CORS | Used |
+| --- | --- | --- | --- | --- |
+| [Siren](https://github.com/PaulAnnekov/uasiren) | Regional alerts (oblast/district/community) | No key, 50 req/min/IP | No | **Yes** (via Actions snapshot) |
+| [UkraineAlarm API](https://api.ukrainealarm.com/swagger/index.html) | Regional alerts, history (the upstream behind Siren) | API key on request | Not verified | No (key cannot be kept secret in a static site) |
+| [alerts.in.ua](https://devs.alerts.in.ua/) | Regional alerts, history | App token on request | Not verified | No (same reason) |
+| [mapa.ua](https://mapa.ua/docs/) | **Individual air objects** (drones, missiles, guided bombs): position, heading, speed, trail, predicted position, target city, status | No key; open for personal and open-data/OSINT use; key requested for large-scale public or commercial use | **Yes** (`*`) | **Not yet**, see below |
 
-No verified no-registration, browser-readable source providing individual air-target positions was identified. Public regional-alert APIs are not substitutes for such a source.
+### mapa.ua API (checked 2026-12-20)
+
+Documentation: https://mapa.ua/docs/ — base URL `https://mapa.ua/api/v1`, JSON, no authentication.
+
+**Accessibility (verified with live requests):** `GET /current`, `/attacks`, `/geo/cities` return HTTP 200 in ~0.3 s with
+`Access-Control-Allow-Origin: *` (preflight OK), so a static Pages app can call it directly from the browser. Responses are
+behind Cloudflare with `max-age=5`. `/current` was ~216 KB (trails included). The docs say Cloudflare may block heavy
+automated use and offer a free key for that case.
+
+**What `/current` returned:** an active attack with 147 objects (69 piston drones, 64 jet drones, 10 guided bombs, 4 FPV),
+every one with `lat`/`lon` and `heading`, plus `speed_kmh`, `trail` (`[lon, lat, unix]`), `predicted_lat/lon`, `to_city`,
+`first_seen`/`last_seen`, stable `id`, and `status` (`active`, `lost`, `eliminated`, `hit_target`).
+
+**Limitations that matter for this app:**
+- **Not official and approximate.** The docs state the data is "approximate and based on the analysis of open sources":
+  positions are derived from monitoring-channel messages (object titles are the Ukrainian message text), not radar.
+- **Per-object freshness differs from feed freshness.** The feed `ts` was 13 s old, but `active` objects were last reported
+  21–231 min earlier (median 91 min). Using this app's 15-minute rule per object (`last_seen`), all of them were stale.
+- **Terms.** Personal and open-data/OSINT use is allowed without a key; a large-scale public site should request a (usually
+  free) key. Get the owner's agreement on the key and attribution before publishing.
+- **Privacy.** `/nearby?lat&lon` and the push endpoints would send the user's selected point to mapa.ua; the instructions
+  forbid sending it to an unapproved third party. Use `/current` and compute distances in the browser.
+- **Sensitive content.** `eliminated`/`hit_target` statuses relate to interceptions and impacts; consider showing only
+  `active` objects.
+
+**Fit with the requirements:** this is the only checked source that supplies target coordinates, type, timestamp, stable
+identity, and direction, which would enable the target markers, distance trends, and trajectories that the instructions ask for
+and the app currently marks unavailable. Integrating it is a product decision (secondary source, labelled approximate,
+per-object staleness from `last_seen`, `connect-src https://mapa.ua` in the CSP) and has not been implemented.
+
+`map.ukrainianalarm.com` could not be reached (DNS failure) and is not used.
 
 ## Regional reference locations
 
@@ -49,8 +82,17 @@ The `ua-geo` code itself is MIT; the data has separate ODbL/official open-data t
 
 Search queries are sent to Nominatim only after the user submits the place-search form. Selected map coordinates are not sent.
 
-## Repository hosting and runtime
+## Hosting
 
-- GitHub Pages is configured to publish via GitHub Actions from the `master` branch.
-- The deploy workflow builds the static app and publishes `dist/`; Codespaces is not used as production hosting.
+- GitHub Pages (free for public repositories: 1 GB site, soft 100 GB/month bandwidth) is published by GitHub Actions from
+  `master`. Codespaces is a development environment, not production hosting.
 - No paid services, API keys, or third-party CORS proxies are configured.
+- A static site cannot keep a secret: anything in a Vite build (including `VITE_*` variables) is public.
+
+**When a backend becomes necessary:** a source that needs a secret key (UkraineAlarm, alerts.in.ua), lower latency than
+GitHub's best-effort cron (scheduled runs can be delayed or skipped), or server-side caching/rate coordination. Then add a
+small relay (poll the source, validate, keep the last good state, push to browsers via Server-Sent Events) and keep the
+static app on Pages. Choose the provider deliberately: check cost, secret storage, uptime, and privacy first.
+
+References: [Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits),
+[Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage).
