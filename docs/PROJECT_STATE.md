@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-20 (cron status corrected; mapa.ua air-object layer added)._
+_Last updated: 2026-12-20 (UI redesign approved: docs/UI_DESIGN.md; cron status corrected)._
 
 ## 1. What the app is
 
@@ -44,6 +44,8 @@ src/
   config.ts  all user-facing limits/defaults
 scripts/     fetch-alert-snapshot.mjs + snapshot-lib.mjs (Actions) · verify-pages-output.mjs (dist checks incl. CSP)
 tests/       app.spec.ts (Playwright e2e, desktop + Pixel 7; mapa.ua and the snapshot are always mocked)
+docs/        PROJECT_STATE.md (this file) · UI_DESIGN.md (approved next UI) · ui-mockup.html (offline mockup, sample data)
+             images/ (mockup screenshots) — not part of the build
 ```
 
 Security: production CSP is injected at build time in `vite.config.ts` (`connect-src` = self, Nominatim, mapa.ua). Adding a
@@ -77,6 +79,10 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 
 ## 6. Open issues and backlog
 
+- **UI redesign (next work):** implement [UI_DESIGN.md](UI_DESIGN.md) in steps A–D (§10 there), one PR each. Step A
+  also fixes a bug: `src/sources/mapa.ts` labels from `kind ?? subkind`, so the more specific `subkind`
+  (kalibr, x101, x59, ballistic, decoy, banderol) is never used. Step A changes the data rules in §2 (last hour,
+  grey shot-down/lost objects); update §2 in that PR.
 - **Cron is sparse.** The `*/5` schedule first fired at 2026-12-20 14:47 UTC and runs far less often than every 5 minutes; regional alerts can be much older than 5 minutes, which the UI shows via the fetch time and the
   15-minute stale rule. Check `gh run list --workflow deploy.yml --event schedule`. Fix options if it stays too sparse:
   an external free pinger calling `workflow_dispatch`, or a small relay (needs the owner's approval of any provider;
@@ -99,3 +105,6 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-20 | `dist/` not committed; CI on PRs; Node 22 | Reproducible builds; master build had been broken unnoticed |
 | 2026-12-20 | Add mapa.ua as the air-object layer | Only source with per-object position/heading; CORS open, no key |
 | 2026-12-20 | Only `active` mapa.ua objects; stale hidden by default | Avoid showing interceptions/impacts and presenting old positions as current |
+| 2026-12-20 | Approved UI redesign ([UI_DESIGN.md](UI_DESIGN.md)), not yet implemented | Owner wants map-first layout, regions on the map, more targets like mapa.ua |
+| 2026-12-20 | Next UI: last hour incl. grey shot-down/lost; colour = report age, shape = type | Owner decision; supersedes the row above once step A ships |
+| 2026-12-20 | Next UI: remove the regional-alerts table; coloured oblast polygons instead | Owner decision; accessible list via the alerts chip |
