@@ -5,27 +5,21 @@ import { useAlertFeed } from './hooks/useAlertFeed'
 import { usePersistentBoolean, usePersistentNumber } from './hooks/usePersistentState'
 import { useDistanceRows, type SortMode } from './hooks/useDistanceRows'
 import type { Point } from './lib/geodesic'
-import type { SourceSnapshot } from './types'
-import { AlertMap } from './components/AlertMap'
+import { aggregateOblastAlerts } from './lib/regionAlerts'
+import type { TargetObservation } from './types'
+import { AlertMap, type FocusRequest } from './components/AlertMap'
 import { PlaceSearch } from './components/PlaceSearch'
-import { AlertTable } from './components/AlertTable'
 import { AirObjectTable } from './components/AirObjectTable'
-import { ControlsPanel } from './components/ControlsPanel'
-import { CATEGORY_SYMBOLS, TONE_LABELS, type AirTone } from './components/symbols'
+import { MapControls } from './components/MapControls'
+import { TargetsPanel } from './components/TargetsPanel'
+import { StatusCard } from './components/StatusCard'
+import { Legend } from './components/Legend'
+import { AlertsChip } from './components/AlertsChip'
+import { CATEGORY_NAMES } from './components/symbols'
 import { AIR_REFRESH_LIMITS, RADIUS_LIMITS, REFRESH_LIMITS, TRAJECTORY_LIMITS } from './config'
 
 const EMPTY: never[] = []
-const LEGEND_GLYPHS: Record<AirTone, string> = { fresh: '', recent: '', old: '', eliminated: '✕', lost: '?', hit_target: '✷' }
-
-function statusText(snapshot: SourceSnapshot | null, online: boolean): string {
-  if (!online) return 'Offline'
-  switch (snapshot?.sourceStatus) {
-    case 'live': return 'Live'
-    case 'stale': return 'Stale'
-    case 'unavailable': return 'Unavailable'
-    default: return 'Checking'
-  }
-}
+type Category = NonNullable<TargetObservation['category']>
 
 function App() {
   const [airRefreshSeconds, setAirRefreshSeconds] = usePersistentNumber(
@@ -38,9 +32,16 @@ function App() {
   const [radiusEnabled, setRadiusEnabled] = usePersistentBoolean('radius-enabled', true)
   const [scaleEnabled, setScaleEnabled] = usePersistentBoolean('scale-enabled', false)
   const [showInactive, setShowInactive] = usePersistentBoolean('show-inactive-air-objects', true)
+  const [showAir, setShowAir] = usePersistentBoolean('layer-air', true)
+  const [showTrails, setShowTrails] = usePersistentBoolean('layer-trails', true)
+  const [showTrajectories, setShowTrajectories] = usePersistentBoolean('layer-trajectories', true)
+  const [showRegions, setShowRegions] = usePersistentBoolean('layer-regions', true)
   const [selectedPoint, setSelectedPoint] = useState<Point | null>(null)
   const [sortMode, setSortMode] = useState<SortMode>('distance-asc')
   const [pointAnnouncement, setPointAnnouncement] = useState('')
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const [focus, setFocus] = useState<FocusRequest | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   const regions = useAlertFeed(sirenAdapter, refreshSeconds, 'Regional alerts')
   const air = useAlertFeed(mapaAdapter, airRefreshSeconds, 'Air objects')
@@ -48,14 +49,23 @@ function App() {
 
   const allAirObjects = air.snapshot?.targets ?? EMPTY
   const airCounts = useMemo(() => statusCounts(allAirObjects), [allAirObjects])
+  const activeByCategory = useMemo(() => {
+    const counts: Partial<Record<Category, number>> = {}
+    for (const object of allAirObjects) {
+      if ((object.status ?? 'active') !== 'active') continue
+      const category = object.category ?? 'unknown'
+      counts[category] = (counts[category] ?? 0) + (object.amount ?? 1)
+    }
+    return counts
+  }, [allAirObjects])
   const visibleAirObjects = useMemo(
     () => showInactive ? allAirObjects : allAirObjects.filter(object => (object.status ?? 'active') === 'active'),
     [allAirObjects, showInactive]
   )
   const inactiveHiddenCount = allAirObjects.length - visibleAirObjects.length
-
-  const regionRows = useDistanceRows(regions.snapshot?.targets ?? EMPTY, regions.snapshot?.receivedAt ?? '', selectedPoint, sortMode)
   const airRows = useDistanceRows(visibleAirObjects, air.snapshot?.receivedAt ?? '', selectedPoint, sortMode)
+  const oblastAlerts = useMemo(() => aggregateOblastAlerts(regions.snapshot?.targets ?? EMPTY), [regions.snapshot])
+  const regionsAvailable = !!regions.snapshot?.receivedAt
 
   const selectPoint = useCallback((point: Point, label?: string) => {
     setSelectedPoint(point)
@@ -67,6 +77,11 @@ function App() {
     setPointAnnouncement('Selected point cleared')
   }
 
+  const focusTarget = useCallback((id: string) => {
+    setHighlightId(id)
+    setFocus(previous => ({ id, seq: (previous?.seq ?? 0) + 1 }))
+  }, [])
+
   const { refresh: refreshRegions } = regions
   const { refresh: refreshAir } = air
   const refreshAll = useCallback(() => {
@@ -74,37 +89,31 @@ function App() {
     void refreshAir()
   }, [refreshRegions, refreshAir])
 
+  const legend = <Legend trajectoryKm={trajectoryKm} />
+
   return (
     <main>
       <header className="app-header">
-        <div>
-          <p className="eyebrow">Open information view</p>
-          <h1>Ukraine Air Alert Map</h1>
-        </div>
-        <div className="status-pills">
-          <div className={`status-pill ${online ? air.snapshot?.sourceStatus ?? 'unavailable' : 'unavailable'}`} role="status">
-            <span className="status-dot" />Air objects: {statusText(air.snapshot, online)}
-          </div>
-          <div className={`status-pill ${online ? regions.snapshot?.sourceStatus ?? 'unavailable' : 'unavailable'}`} role="status">
-            <span className="status-dot" />Regional alerts: {statusText(regions.snapshot, online)}
-          </div>
-          {air.snapshot?.receivedAt && (
-            <p className="air-counters" title="Air objects reported by mapa.ua in the last hour (sum of reported amounts)">
-              <span className="counter tone-fresh">Active {airCounts.active}</span>
-              <span className="counter tone-eliminated">Shot down {airCounts.eliminated}</span>
-              <span className="counter tone-lost">Lost {airCounts.lost}</span>
-              <span className="counter tone-hit_target">Hit {airCounts.hit_target}</span>
-              <span className="counter-note">last hour</span>
-            </p>
-          )}
-        </div>
+        <h1>Ukraine Air Alert Map</h1>
+        {air.snapshot?.receivedAt && (
+          <p className="air-counters" title="Air objects reported by mapa.ua in the last hour (sum of reported amounts)">
+            <span className="counter tone-fresh">Active {airCounts.active}</span>
+            <span className="counter tone-eliminated">Shot down {airCounts.eliminated}</span>
+            <span className="counter tone-lost">Lost {airCounts.lost}</span>
+            <span className="counter tone-hit_target">Hit {airCounts.hit_target}</span>
+            <span className="counter-note">
+              last hour{(Object.keys(activeByCategory) as Category[]).map(category =>
+                ` · ${CATEGORY_NAMES[category]} ${activeByCategory[category]}`).join('')}
+            </span>
+          </p>
+        )}
+        <AlertsChip oblastAlerts={oblastAlerts} available={regionsAvailable} stale={regions.snapshot?.sourceStatus === 'stale'} />
       </header>
 
-      <section className="warning-banner" role="note">
-        <strong>Approximate data — not official.</strong> Air-object positions come from mapa.ua's analysis of open-source
-        monitoring reports, not from radar, and may be up to an hour old. Regional alerts come from UkraineAlarm via Siren.
-        This app is informational only and is not a substitute for official alerts or emergency instructions.
-      </section>
+      <p className="warning-banner" role="note">
+        <strong>Approximate data — not official.</strong> Positions come from open-source reports (mapa.ua), not radar, and
+        may be up to an hour old. Regional alerts: UkraineAlarm via Siren. Not a substitute for official alerts.
+      </p>
 
       {!online && (
         <p className="source-warning" role="alert">
@@ -112,61 +121,73 @@ function App() {
         </p>
       )}
 
-      <div className="app-grid">
-        <section className="map-column" aria-label="Map">
-          <PlaceSearch onSelect={selectPoint} />
-          <div className="map-wrap">
-            <AlertMap
-              regions={regions.snapshot?.targets ?? EMPTY}
-              airObjects={visibleAirObjects}
-              selectedPoint={selectedPoint}
-              onSelect={selectPoint}
-              radiusEnabled={radiusEnabled}
-              radiusKm={radiusKm}
-              scaleEnabled={scaleEnabled}
-              trajectoryKm={trajectoryKm}
-            />
-            {selectedPoint && (
-              <button className="clear-point" type="button" onClick={clearPoint}>Clear selected point</button>
-            )}
-          </div>
-          <p className="map-legend" aria-label="Map legend">
-            {Object.entries(CATEGORY_SYMBOLS).map(([category, symbol]) => (
-              <span key={category}><span className="type-badge tone-legend" aria-hidden="true">{symbol.letter}</span> {symbol.name}</span>
-            ))}
-            {(['fresh', 'recent', 'old', 'eliminated', 'lost', 'hit_target'] as const).map(tone => (
-              <span key={tone}>
-                <span className={`type-badge tone-${tone}`} aria-hidden="true">{LEGEND_GLYPHS[tone]}</span> {TONE_LABELS[tone]}
-              </span>
-            ))}
-            <span><span className="type-badge region" aria-hidden="true">⚠</span> Alert region (oblast-centre reference)</span>
-            <span><span className="legend-line trail" aria-hidden="true" /> Trail (source-reported positions)</span>
-            <span><span className="legend-line" aria-hidden="true" /> Trajectory ({trajectoryKm} km along source heading)</span>
-          </p>
-          {selectedPoint && (
-            <p className="selected-point">
-              Selected point: {selectedPoint.latitude.toFixed(4)}, {selectedPoint.longitude.toFixed(4)}
-              {radiusEnabled ? ` · radius ${radiusKm} km` : ''}
-            </p>
-          )}
-        </section>
-
-        <ControlsPanel
-          airRefreshSeconds={airRefreshSeconds} setAirRefreshSeconds={setAirRefreshSeconds}
-          refreshSeconds={refreshSeconds} setRefreshSeconds={setRefreshSeconds}
-          radiusKm={radiusKm} setRadiusKm={setRadiusKm}
-          trajectoryKm={trajectoryKm} setTrajectoryKm={setTrajectoryKm}
-          radiusEnabled={radiusEnabled} setRadiusEnabled={setRadiusEnabled}
-          scaleEnabled={scaleEnabled} setScaleEnabled={setScaleEnabled}
-          showInactive={showInactive} setShowInactive={setShowInactive}
-          sources={[
-            { title: 'Air objects — mapa.ua', snapshot: air.snapshot, note: 'Fetched directly by your browser. The feed is approximate; each object keeps the time of its last report.' },
-            { title: 'Regional alerts — Siren', snapshot: regions.snapshot, note: 'Copied from Siren by a scheduled GitHub Actions job. It is requested every 5 minutes, but GitHub often runs it much less often, so check the fetch time above. Polling slows down automatically after errors.' }
-          ]}
-          loading={air.loading || regions.loading}
-          onRefresh={refreshAll}
+      <section className="map-shell" aria-label="Map">
+        <AlertMap
+          oblastAlerts={oblastAlerts}
+          regionsStale={regions.snapshot?.sourceStatus === 'stale'}
+          airObjects={visibleAirObjects}
+          selectedPoint={selectedPoint}
+          onSelect={selectPoint}
+          radiusEnabled={radiusEnabled}
+          radiusKm={radiusKm}
+          scaleEnabled={scaleEnabled}
+          trajectoryKm={trajectoryKm}
+          layers={{ air: showAir, trails: showTrails, trajectories: showTrajectories, regions: showRegions }}
+          highlightId={highlightId}
+          onHighlight={setHighlightId}
+          focus={focus}
         />
-      </div>
+
+        <div className="overlay search-overlay">
+          <PlaceSearch onSelect={selectPoint} onRefresh={refreshAll} refreshing={air.loading || regions.loading} />
+        </div>
+
+        <button type="button" className="overlay gear-button" aria-label="Layers, settings and legend"
+          aria-expanded={drawerOpen} aria-controls="map-controls" onClick={() => setDrawerOpen(value => !value)}>⚙</button>
+
+        <div className={`overlay controls-overlay${drawerOpen ? ' open' : ''}`} id="map-controls">
+          <div className="drawer-top">
+            <strong>Layers &amp; settings</strong>
+            <button type="button" className="icon-button" aria-label="Close layers and settings" onClick={() => setDrawerOpen(false)}>✕</button>
+          </div>
+          <MapControls
+            air={{ value: showAir, set: setShowAir }}
+            inactive={{ value: showInactive, set: setShowInactive }}
+            trails={{ value: showTrails, set: setShowTrails }}
+            trajectories={{ value: showTrajectories, set: setShowTrajectories }}
+            regions={{ value: showRegions, set: setShowRegions }}
+            radius={{ value: radiusEnabled, set: setRadiusEnabled }}
+            scale={{ value: scaleEnabled, set: setScaleEnabled }}
+            airRefreshSeconds={airRefreshSeconds} setAirRefreshSeconds={setAirRefreshSeconds}
+            refreshSeconds={refreshSeconds} setRefreshSeconds={setRefreshSeconds}
+            radiusKm={radiusKm} setRadiusKm={setRadiusKm}
+            trajectoryKm={trajectoryKm} setTrajectoryKm={setTrajectoryKm}
+          >
+            <div className="drawer-legend">{legend}</div>
+          </MapControls>
+        </div>
+
+        {selectedPoint && (
+          <div className="overlay point-chip">
+            <span>Point {selectedPoint.latitude.toFixed(3)}, {selectedPoint.longitude.toFixed(3)}{radiusEnabled ? ` · ${radiusKm} km` : ''}</span>
+            <button type="button" className="icon-button" onClick={clearPoint} aria-label="Clear selected point">✕</button>
+          </div>
+        )}
+
+        <div className="overlay targets-overlay">
+          <TargetsPanel rows={airRows} hasPoint={selectedPoint !== null} highlightId={highlightId}
+            onHighlight={setHighlightId} onFocus={focusTarget} />
+        </div>
+
+        <div className="overlay legend-overlay">{legend}</div>
+
+        <div className="overlay status-overlay">
+          <StatusCard air={air.snapshot} regions={regions.snapshot} online={online} />
+        </div>
+        <div className="overlay status-line-overlay">
+          <StatusCard air={air.snapshot} regions={regions.snapshot} online={online} compact />
+        </div>
+      </section>
 
       <AirObjectTable
         rows={airRows}
@@ -177,22 +198,17 @@ function App() {
         counts={airCounts}
         showInactive={showInactive}
         inactiveHiddenCount={inactiveHiddenCount}
-      />
-
-      <AlertTable
-        rows={regionRows}
-        snapshot={regions.snapshot}
-        loading={regions.loading}
-        hasPoint={selectedPoint !== null}
-        sortMode={sortMode}
-        setSortMode={setSortMode}
+        highlightId={highlightId}
+        onHighlight={setHighlightId}
+        onFocus={focusTarget}
       />
 
       <footer>
         <p>
-          Map tiles and reference points: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0).
-          Air objects: <a href="https://mapa.ua/">mapa.ua</a> (approximate, open-source analysis).
+          Map tiles and oblast shapes: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0;
+          shapes via geoBoundaries). Air objects: <a href="https://mapa.ua/">mapa.ua</a> (approximate, open-source analysis).
           Regional alerts: <a href="https://github.com/PaulAnnekov/uasiren">Siren</a> / UkraineAlarm.
+          Place search text is sent to OpenStreetMap Nominatim.
         </p>
         <p className="sr-only" aria-live="polite">{pointAnnouncement}</p>
         <p className="sr-only" aria-live="polite">{air.announcement}</p>

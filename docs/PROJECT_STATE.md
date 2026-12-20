@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-20 (UI redesign step A: last-hour air objects in all statuses, trails, counters)._
+_Last updated: 2026-12-20 (UI redesign steps B–D: map-first layout, oblast polygons, shaped icons, status card)._
 
 ## 1. What the app is
 
@@ -29,7 +29,8 @@ Two data layers, both shown on one map and in two tables:
 - Labels come from `subkind` when it is more specific (e.g. Banderol is reported as `kind: drone_jet`); the icon
   category always comes from `kind`. Trails are drawn only from source `trail` points (no interpolation).
 - Trajectories only along a source-provided `heading`; trends only for `locationKind: 'target'` with the same `id` and the same selected point.
-- Regional-alert markers are oblast-centre **references**, never target positions.
+- Regional alerts are drawn as **whole oblast shapes** (whole oblast vs part of it), never as target positions.
+  District/community alerts colour their parent oblast as "part"; nothing finer is drawn.
 - Never call mapa.ua `/nearby` or push endpoints: they would send the user's point to a third party. Distances are computed in the browser.
 - A failed fetch keeps the last valid data, marks it unavailable/stale, and never substitutes data.
 
@@ -38,18 +39,25 @@ Two data layers, both shown on one map and in two tables:
 ```
 src/
   sources/   adapter.ts (SourceAdapter interface) · mapa.ts (air objects) · siren.ts (regional snapshot)
-             regions.ts (oblast reference coords by UkraineAlarm State ID)
+             regions.ts (oblast names/reference coords by UkraineAlarm State ID)
   lib/       distance (haversine) · geodesic (circle, destinationPoint) · trajectory · trends · freshness
-             retry (bounded retry + poll backoff) · signals (AbortSignal fallbacks for old Safari) · snapshot (merge) · grouping
+             retry (bounded retry + poll backoff) · signals (AbortSignal fallbacks for old Safari) · snapshot (merge)
+             regionAlerts (aggregate alerts per oblast: whole/part, air or other)
   hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
-             trends, sorting) · usePersistentState (localStorage, validated)
-  components/ AlertMap · AirObjectTable · AlertTable · ControlsPanel · PlaceSearch (Nominatim) · symbols · format
+             trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
+  components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
+             MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
+             Legend · AirIcon · PlaceSearch (Nominatim + Refresh) · symbols (SVG icon set, tones) · format
+  data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
   config.ts  all user-facing limits/defaults
 scripts/     fetch-alert-snapshot.mjs + snapshot-lib.mjs (Actions) · verify-pages-output.mjs (dist checks incl. CSP)
+             build-oblast-geojson.mjs (one-off: geoBoundaries UKR ADM1 → src/data/oblasts.geo.json)
 tests/       app.spec.ts (Playwright e2e, desktop + Pixel 7; mapa.ua and the snapshot are always mocked)
-docs/        PROJECT_STATE.md (this file) · UI_DESIGN.md (approved next UI) · ui-mockup.html (offline mockup, sample data)
+docs/        PROJECT_STATE.md (this file) · UI_DESIGN.md (UI design, implemented) · ui-mockup.html (offline mockup, sample data)
              images/ (mockup screenshots) — not part of the build
 ```
+
+Build info: `vite.config.ts` defines `__BUILD_TIME__` and `__COMMIT_SHA__` (`GITHUB_SHA`, `local` outside CI).
 
 Security: production CSP is injected at build time in `vite.config.ts` (`connect-src` = self, Nominatim, mapa.ua). Adding a
 new external host requires updating it, or requests fail silently in production only.
@@ -82,8 +90,8 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 
 ## 6. Open issues and backlog
 
-- **UI redesign (next work):** implement [UI_DESIGN.md](UI_DESIGN.md) steps B–D (§10 there), one PR each. Step A
-  (data: last hour, all statuses, trails, counters, subkind labels) is done.
+- **UI redesign:** [UI_DESIGN.md](UI_DESIGN.md) steps A–D are implemented. Possible follow-ups: a type filter and
+  a timeline like mapa.ua; the mobile header wraps the alerts chip onto a second line on narrow phones.
 - **Cron is sparse.** The `*/5` schedule first fired at 2026-12-20 14:47 UTC and runs far less often than every 5 minutes; regional alerts can be much older than 5 minutes, which the UI shows via the fetch time and the
   15-minute stale rule. Check `gh run list --workflow deploy.yml --event schedule`. Fix options if it stays too sparse:
   an external free pinger calling `workflow_dispatch`, or a small relay (needs the owner's approval of any provider;
@@ -109,3 +117,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-20 | Approved UI redesign ([UI_DESIGN.md](UI_DESIGN.md)), not yet implemented | Owner wants map-first layout, regions on the map, more targets like mapa.ua |
 | 2026-12-20 | Last hour incl. grey shot-down/lost; colour = report age (step A shipped) | Owner decision; supersedes the "only active" row |
 | 2026-12-20 | Next UI: remove the regional-alerts table; coloured oblast polygons instead | Owner decision; accessible list via the alerts chip |
+| 2026-12-20 | Map-first layout shipped (steps B–D); oblast shapes from geoBoundaries (OSM, ODbL 1.0) | Matches the approved mockup; licence verified, attribution in the footer |

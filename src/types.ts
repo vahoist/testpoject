@@ -31,7 +31,17 @@ export interface TargetObservation {
   status?: AirObjectStatus
   /** Source-provided track points, oldest first. Never interpolated. */
   trail?: TrailPoint[]
+  /** Icon shape derived only from source kind/subkind codes (air objects). */
+  shape?: AirShape
+  /** Oblast (Siren State ID) whose shape this regional alert colours; null when unknown. */
+  regionStateId?: string | null
+  /** Whether the alert covers the whole oblast or only a district/community/city inside it. */
+  regionLevel?: 'whole' | 'part'
+  /** Source alert type codes (AIR, ARTILLERY, …) for regional alerts. */
+  alertCodes?: string[]
 }
+
+export type AirShape = 'shahed' | 'jet' | 'fpv' | 'decoy' | 'cruise' | 'ballistic' | 'kab' | 'unknown'
 
 export type AirObjectStatus = 'active' | 'eliminated' | 'lost' | 'hit_target'
 

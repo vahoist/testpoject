@@ -35,6 +35,21 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
+/**
+ * Siren lists these city communities as "State" regions, but they lie inside an oblast; an alert there
+ * colours the oblast as "part of the oblast", never the whole oblast.
+ */
+const CITY_PARENT_STATE: Record<string, string> = { '564': '12', '926': '17', '1293': '22' }
+
+/** Which oblast shape an alert belongs to, and whether it covers the whole oblast or only part of it. */
+export function regionArea(regionId: string, stateByRegionId?: Record<string, string>):
+  Pick<TargetObservation, 'regionStateId' | 'regionLevel'> {
+  const parent = CITY_PARENT_STATE[regionId]
+  if (parent) return { regionStateId: parent, regionLevel: 'part' }
+  if (STATE_REFERENCES[regionId]) return { regionStateId: regionId, regionLevel: 'whole' }
+  return { regionStateId: stateByRegionId?.[regionId] ?? null, regionLevel: 'part' }
+}
+
 /** Normalizes Siren `/api/v3/alerts` records (one per region with active alerts). */
 export function normalizeSirenRecords(records: unknown[], options: NormalizeOptions): TargetObservation[] {
   const now = options.now ?? Date.now()
@@ -87,7 +102,9 @@ export function normalizeSirenRecords(records: unknown[], options: NormalizeOpti
       isStale,
       displayName,
       referenceName: reference ? `${reference.center} (${reference.name} centre)` : null,
-      locationKind: reference ? 'alert-region-reference' : 'unknown'
+      locationKind: reference ? 'alert-region-reference' : 'unknown',
+      ...regionArea(regionId, options.stateByRegionId),
+      alertCodes: [...new Set(alerts.map(alert => text(alert.type)).filter((code): code is string => code !== null))]
     })
   }
   return targets

@@ -3,7 +3,7 @@ import { backoffDelaySeconds, RetryableError, withRetry } from './retry'
 import { mergeSnapshot } from './snapshot'
 import { destinationPoint, geodesicCircle } from './geodesic'
 import { haversineKm } from './distance'
-import { groupByLocation } from './grouping'
+import { aggregateOblastAlerts } from './regionAlerts'
 import { sortRows, type DistanceRow } from '../hooks/useDistanceRows'
 import { readStoredNumber } from '../hooks/usePersistentState'
 import { fallbackAnySignal, fallbackTimeoutSignal } from './signals'
@@ -87,15 +87,19 @@ describe('geodesic circle', () => {
   })
 })
 
-describe('grouping', () => {
-  it('merges targets sharing a reference point and skips unknown locations', () => {
-    const groups = groupByLocation([
-      target({ id: 'kyiv-city', latitude: 50.4501, longitude: 30.5234 }),
-      target({ id: 'kyiv-oblast', latitude: 50.4501, longitude: 30.5234 }),
-      target({ id: 'unknown', latitude: null, longitude: null, locationKind: 'unknown' })
+describe('oblast alert aggregation', () => {
+  it('groups alerts by oblast; whole wins over part; air flag and latest change are kept', () => {
+    const oblasts = aggregateOblastAlerts([
+      target({ id: 'community', regionStateId: '22', regionLevel: 'part', alertCodes: ['ARTILLERY'], observedAt: '2026-12-20T10:00:00Z' }),
+      target({ id: 'kharkiv', regionStateId: '22', regionLevel: 'whole', alertCodes: ['AIR'], observedAt: '2026-12-20T11:00:00Z' }),
+      target({ id: 'lviv-district', regionStateId: '27', regionLevel: 'part', alertCodes: ['ARTILLERY'] }),
+      target({ id: 'unknown', regionStateId: null, regionLevel: 'part' })
     ])
-    expect(groups).toHaveLength(1)
-    expect(groups[0].targets.map(t => t.id)).toEqual(['kyiv-city', 'kyiv-oblast'])
+    expect(oblasts.map(o => [o.stateId, o.name, o.level, o.air, o.alerts.length])).toEqual([
+      ['22', 'Kharkiv oblast', 'whole', true, 2],
+      ['27', 'Lviv oblast', 'part', false, 1]
+    ])
+    expect(oblasts[0].lastChange).toBe('2026-12-20T11:00:00Z')
   })
 })
 

@@ -1,4 +1,4 @@
-import type { AirObjectStatus, SourceSnapshot, TargetObservation, TrailPoint } from '../types'
+import type { AirObjectStatus, AirShape, SourceSnapshot, TargetObservation, TrailPoint } from '../types'
 import { AIR_OBJECT_WINDOW_MS, isObservationStale } from '../lib/freshness'
 import { RetryableError, withRetry } from '../lib/retry'
 import { anySignal, timeoutSignal } from '../lib/signals'
@@ -54,6 +54,17 @@ export function categoryOf(kind: string | null): Category {
 export function kindLabel(kind: string | null): string | null {
   if (!kind) return null
   return KIND_LABELS[kind] ?? `Unclassified (source code "${kind}")`
+}
+
+const SHAPE_BY_SUBKIND: Record<string, AirShape> = { decoy: 'decoy', x101: 'cruise', kalibr: 'cruise', x59: 'cruise', ballistic: 'ballistic' }
+const SHAPE_BY_KIND: Record<string, AirShape> = {
+  drone_piston: 'shahed', drone: 'shahed', drone_jet: 'jet', drone_fpv: 'fpv',
+  missile_cruise: 'cruise', missile: 'cruise', missile_ballistic: 'ballistic', bomb: 'kab'
+}
+
+/** Icon shape from source codes only; unknown codes get the "unknown" shape, never a guess. */
+export function shapeOf(kind: string | null, subkind: string | null): AirShape {
+  return (subkind && SHAPE_BY_SUBKIND[subkind]) || (kind && SHAPE_BY_KIND[kind]) || (subkind && SHAPE_BY_KIND[subkind]) || 'unknown'
 }
 
 /** The specific subkind label wins (e.g. Banderol reported with kind drone_jet); otherwise the kind label. */
@@ -145,6 +156,7 @@ export function normalizeMapaObjects(objects: unknown[], receivedAt: string, now
       destination: text(object.to_city),
       amount: finite(object.amount) && object.amount > 0 ? object.amount : null,
       category: categoryOf(kind ?? subkind),
+      shape: shapeOf(kind, subkind),
       status,
       trail: parseTrail(object.trail, now)
     })
