@@ -144,7 +144,7 @@ function App() {
           showStale={showStale} setShowStale={setShowStale}
           sources={[
             { title: 'Air objects — mapa.ua', snapshot: air.snapshot, note: 'Fetched directly by your browser. The feed is approximate; each object keeps the time of its last report.' },
-            { title: 'Regional alerts — Siren', snapshot: regions.snapshot, note: 'Published by GitHub Actions about every 5 minutes (GitHub may delay runs). Polling slows down automatically after errors.' }
+            { title: 'Regional alerts — Siren', snapshot: regions.snapshot, note: 'Copied from Siren by a scheduled GitHub Actions job. It is requested every 5 minutes, but GitHub often runs it much less often, so check the fetch time above. Polling slows down automatically after errors.' }
           ]}
           loading={air.loading || regions.loading}
           onRefresh={refreshAll}

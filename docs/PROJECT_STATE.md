@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-20 (mapa.ua air-object layer added)._
+_Last updated: 2026-12-20 (cron status corrected; mapa.ua air-object layer added)._
 
 ## 1. What the app is
 
@@ -77,10 +77,10 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 
 ## 6. Open issues and backlog
 
-- **Cron never fired** (as of 2026-12-20 the `*/5` schedule has produced no runs). Regional alerts therefore refresh only
-  on pushes. Check `gh run list --workflow deploy.yml --event schedule`. Fix options: wait (GitHub sometimes delays new
-  schedules), trigger via an external free pinger calling `workflow_dispatch`, or a small relay (needs the owner's
-  approval of any provider; no paid services without approval).
+- **Cron is sparse.** The `*/5` schedule first fired at 2026-12-20 14:47 UTC and runs far less often than every 5 minutes; regional alerts can be much older than 5 minutes, which the UI shows via the fetch time and the
+  15-minute stale rule. Check `gh run list --workflow deploy.yml --event schedule`. Fix options if it stays too sparse:
+  an external free pinger calling `workflow_dispatch`, or a small relay (needs the owner's approval of any provider;
+  no paid services without approval).
 - **mapa.ua terms:** personal/open-data use is free without a key; a large-scale public site should request a free key
   (contact on https://mapa.ua/docs/). Not requested yet — owner's decision.
 - **mapa.ua freshness:** most `active` objects are reported tens of minutes to hours ago; only a few are fresh at any time.

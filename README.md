@@ -58,7 +58,7 @@ See [DATA_SOURCES.md](DATA_SOURCES.md) for the source evaluation and attribution
 
 ```
 Air objects:     browser ──► mapa.ua /api/v1/current                                   (every 15 s by default)
-Regional alerts: GitHub Actions cron (≈5 min) ──► siren.pp.ua ──► alert-snapshot.json ──► GitHub Pages ──► browser (5 min)
+Regional alerts: GitHub Actions cron (requested every 5 min, runs irregularly) ──► siren.pp.ua ──► alert-snapshot.json ──► GitHub Pages ──► browser (5 min)
 ```
 
 - mapa.ua: the feed is stale if its timestamp is older than 5 minutes; each object is stale 15 minutes after its last report.
