@@ -55,7 +55,7 @@ scripts/     fetch-alert-snapshot.mjs + snapshot-lib.mjs (Actions) · verify-pag
              build-oblast-geojson.mjs (one-off: geoBoundaries UKR ADM1 → src/data/oblasts.geo.json)
 tests/       app.spec.ts (Playwright e2e, desktop + Pixel 7; mapa.ua and the snapshot are always mocked)
 docs/        PROJECT_STATE.md (this file) · UI_DESIGN.md (UI design, implemented) · ui-mockup.html (offline mockup, sample data)
-             images/ (mockup screenshots) — not part of the build
+             images/ (mockup screenshots; issues/ = expected-result mockups linked from GitHub issues) — not part of the build
 ```
 
 Build info: `vite.config.ts` defines `__BUILD_TIME__` and `__COMMIT_SHA__` (`GITHUB_SHA`, `local` outside CI).
