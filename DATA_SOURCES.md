@@ -58,9 +58,11 @@ every one with `lat`/`lon` and `heading`, plus `speed_kmh`, `trail` (`[lon, lat,
 **How the app uses it** (`src/sources/mapa.ts`): this is the only checked source that supplies target coordinates, type,
 timestamp, stable identity, and direction, so it powers the target markers, distance trends, and trajectories.
 - Browser polls `/current` every 15 s by default (10–300 s), with no custom headers (no CORS preflight), no cookies, no referrer.
-- Only `status: "active"` objects are kept; others are counted as "lost/eliminated not shown".
-- Each object's freshness comes from `last_seen` (stale after 15 min); stale objects are hidden by default.
-- Type labels come only from the source `kind` code; unknown codes show as "Unclassified (source code …)".
+- Objects whose `last_seen` is within the last 60 minutes are kept in all four statuses; older ones are counted as
+  "older reports not shown". Active objects are coloured by report age; shot-down, lost and hit objects are grey.
+- Type labels come from the source `subkind` when it is more specific (`banderol`, `x101`, `kalibr`, …; live data
+  reports Banderol as `kind: drone_jet`), otherwise from `kind`; unknown codes show as "Unclassified (source code …)".
+- `trail` points (`[lon, lat, unix_ts]`) inside the window are drawn as a dashed line; nothing is interpolated.
 - Trajectories are drawn geodesically along the source `heading`; trends compare the same `id` between updates.
 - Production CSP allows `connect-src https://mapa.ua`.
 

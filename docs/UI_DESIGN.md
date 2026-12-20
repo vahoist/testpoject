@@ -1,6 +1,6 @@
 # UI design: next update
 
-Status: **approved design, not implemented yet** (approved by the owner 2026-12-20). The implementation follows the
+Status: **approved design** (owner, 2026-12-20). **Step A (data) is implemented**; steps B–D are not yet. The implementation follows the
 roadmap in §10, one PR per step.
 
 - Interactive mockup: [ui-mockup.html](ui-mockup.html). Open it in a browser; it works offline and makes no requests.
@@ -92,7 +92,8 @@ The icon **shape shows the type** and its **colour shows freshness**.
 | `drone_jet` | swept jet | Jet Shahed |
 | `drone_fpv` | quadcopter | FPV drone |
 | subkind `decoy` | outlined delta | Decoy drone |
-| `missile_cruise`, subkinds `x101`, `kalibr`, `x59`, `banderol` | winged missile | Kh-101 / Kalibr / Kh-59 / Banderol |
+| `missile_cruise`, subkinds `x101`, `kalibr`, `x59` | winged missile | Kh-101 / Kalibr / Kh-59 |
+| subkind `banderol` (live data: `kind: drone_jet`) | glyph of its `kind` | Banderol (S8000) |
 | `missile_ballistic`, subkind `ballistic` | slim rocket | Ballistic missile |
 | `bomb` | finned bomb | KAB (glide bomb) |
 | anything else | `?` | Unclassified (source code "x") |

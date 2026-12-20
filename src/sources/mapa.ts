@@ -1,5 +1,5 @@
-import type { SourceSnapshot, TargetObservation } from '../types'
-import { isObservationStale } from '../lib/freshness'
+import type { AirObjectStatus, SourceSnapshot, TargetObservation, TrailPoint } from '../types'
+import { AIR_OBJECT_WINDOW_MS, isObservationStale } from '../lib/freshness'
 import { RetryableError, withRetry } from '../lib/retry'
 import { anySignal, timeoutSignal } from '../lib/signals'
 import { unavailableSnapshot, type SourceAdapter } from './adapter'
@@ -29,6 +29,19 @@ const KIND_LABELS: Record<string, string> = {
   missile_ballistic: 'Ballistic missile'
 }
 
+/** More specific `subkind` codes listed in https://mapa.ua/docs/. Unknown subkinds fall back to the kind label. */
+const SUBKIND_LABELS: Record<string, string> = {
+  banderol: 'Banderol (S8000)',
+  decoy: 'Decoy drone',
+  kalibr: 'Kalibr cruise missile',
+  x101: 'Kh-101 cruise missile',
+  x59: 'Kh-59/69 missile',
+  ballistic: 'Ballistic missile'
+}
+
+const STATUSES: ReadonlySet<string> = new Set<AirObjectStatus>(['active', 'eliminated', 'lost', 'hit_target'])
+const MAX_TRAIL_POINTS = 300
+
 /** Category comes only from the source's kind code; unknown codes are never guessed. */
 export function categoryOf(kind: string | null): Category {
   if (!kind) return 'unknown'
@@ -43,6 +56,32 @@ export function kindLabel(kind: string | null): string | null {
   return KIND_LABELS[kind] ?? `Unclassified (source code "${kind}")`
 }
 
+/** The specific subkind label wins (e.g. Banderol reported with kind drone_jet); otherwise the kind label. */
+export function objectLabel(kind: string | null, subkind: string | null): string | null {
+  if (subkind && SUBKIND_LABELS[subkind]) return SUBKIND_LABELS[subkind]
+  if (kind) return kindLabel(kind)
+  if (subkind) return KIND_LABELS[subkind] ?? `Unclassified (source code "${subkind}")`
+  return null
+}
+
+/** Parses source `trail` points `[lon, lat, unix_ts]`, keeps valid points inside the window, oldest first. */
+export function parseTrail(value: unknown, now = Date.now()): TrailPoint[] {
+  if (!Array.isArray(value)) return []
+  const cutoffSeconds = (now - AIR_OBJECT_WINDOW_MS) / 1000
+  const points: { latitude: number; longitude: number; seconds: number }[] = []
+  for (const point of value) {
+    if (!Array.isArray(point) || point.length < 3) continue
+    const [lon, lat, seconds] = point as unknown[]
+    if (!finite(lon) || !finite(lat) || !finite(seconds) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue
+    if (seconds < cutoffSeconds) continue
+    points.push({ latitude: lat, longitude: lon, seconds })
+  }
+  points.sort((a, b) => a.seconds - b.seconds)
+  return points.slice(-MAX_TRAIL_POINTS).map(({ latitude, longitude, seconds }) => ({
+    latitude, longitude, at: new Date(seconds * 1000).toISOString()
+  }))
+}
+
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const text = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim() : null
 
@@ -55,7 +94,11 @@ export interface MapaParseResult {
   excludedCount: number
 }
 
-/** Normalizes `/current` objects. Only `active` objects are kept; interceptions/impacts are excluded. */
+/**
+ * Normalizes `/current` objects reported within the last hour (by `last_seen`), in every known status:
+ * active, eliminated (shot down), lost and hit_target. Older reports, reports without a valid time and
+ * unknown statuses are excluded and counted.
+ */
 export function normalizeMapaObjects(objects: unknown[], receivedAt: string, now = Date.now()): MapaParseResult {
   const targets: TargetObservation[] = []
   const seen = new Set<string>()
@@ -68,20 +111,24 @@ export function normalizeMapaObjects(objects: unknown[], receivedAt: string, now
     const id = `mapa:${String(object.id)}`
     if (seen.has(id)) continue
     seen.add(id)
-    if (object.status !== 'active') {
+    const observedAt = unixToIso(object.last_seen)
+    if (typeof object.status !== 'string' || !STATUSES.has(object.status) ||
+      !observedAt || isObservationStale(observedAt, now, AIR_OBJECT_WINDOW_MS)) {
       excludedCount++
       continue
     }
+    const status = object.status as AirObjectStatus
 
     const validPosition = finite(object.lat) && finite(object.lon) &&
       Math.abs(object.lat) <= 90 && Math.abs(object.lon) <= 180
-    const kind = text(object.kind) ?? text(object.subkind)
-    const observedAt = unixToIso(object.last_seen)
+    const kind = text(object.kind)
+    const subkind = text(object.subkind)
+    const label = objectLabel(kind, subkind)
     const heading = finite(object.heading) && object.heading >= 0 && object.heading <= 360 ? object.heading % 360 : null
 
     targets.push({
       id,
-      type: kindLabel(kind),
+      type: label,
       latitude: validPosition ? object.lat as number : null,
       longitude: validPosition ? object.lon as number : null,
       observedAt,
@@ -90,17 +137,30 @@ export function normalizeMapaObjects(objects: unknown[], receivedAt: string, now
       sourceUrl: MAPA_DOCS_URL,
       confidence: null,
       isStale: isObservationStale(observedAt, now),
-      displayName: text(object.title) ?? kindLabel(kind) ?? 'Unclassified air object',
+      displayName: text(object.title) ?? label ?? 'Unclassified air object',
       referenceName: null,
       locationKind: validPosition ? 'target' : 'unknown',
       headingDegrees: validPosition ? heading : null,
       speedKmh: finite(object.speed_kmh) && object.speed_kmh >= 0 ? object.speed_kmh : null,
       destination: text(object.to_city),
       amount: finite(object.amount) && object.amount > 0 ? object.amount : null,
-      category: categoryOf(kind)
+      category: categoryOf(kind ?? subkind),
+      status,
+      trail: parseTrail(object.trail, now)
     })
   }
   return { targets, excludedCount }
+}
+
+export type StatusCounts = Record<AirObjectStatus, number>
+
+/** Sums the source-reported `amount` (1 when missing) per status. */
+export function statusCounts(targets: TargetObservation[]): StatusCounts {
+  const counts: StatusCounts = { active: 0, eliminated: 0, lost: 0, hit_target: 0 }
+  for (const target of targets) {
+    if (target.status) counts[target.status] += target.amount ?? 1
+  }
+  return counts
 }
 
 /** Validates a `/current` response into the shared snapshot schema. */
