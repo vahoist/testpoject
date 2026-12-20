@@ -23,7 +23,7 @@ Each alert record has `regionId`, `regionType` (`State` / `District` / `Communit
 | Source | Data | Access | Browser CORS | Used |
 | --- | --- | --- | --- | --- |
 | [Siren](https://github.com/PaulAnnekov/uasiren) | Regional alerts (oblast/district/community) | No key, 50 req/min/IP | No | **Yes** (via Actions snapshot) |
-| [UkraineAlarm API](https://api.ukrainealarm.com/swagger/index.html) | Regional alerts, history; official partner of the Ministry of Digital Transformation | API key on request | Not verified | No (key cannot be kept secret in a static site) |
+| [UkraineAlarm API](https://api.ukrainealarm.com/swagger/index.html) | Regional alerts, history (the upstream behind Siren) | API key on request | Not verified | No (key cannot be kept secret in a static site) |
 | [alerts.in.ua](https://devs.alerts.in.ua/) | Regional alerts, history | App token on request | Not verified | No (same reason) |
 | [mapa.ua](https://mapa.ua/docs/) | **Individual air objects** (drones, missiles, guided bombs): position, heading, speed, trail, predicted position, target city, status | No key; open for personal and open-data/OSINT use; key requested for large-scale public or commercial use | **Yes** (`*`) | **Not yet**, see below |
 
