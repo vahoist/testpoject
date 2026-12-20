@@ -2,6 +2,10 @@ Find errors in my English and show quick, short corrections. Also highlight if I
 
 Do not use features that require additional payment or fees without my explicit approval.
 
+After any code update review and update (if needed) CLAUDE.md too, to be sure that it contains actual state.
+
+any code change should go via : feature branch (tests if needed, remove not needed tests)->PR->review and fix->merge into master->ensure that changes are deployed.
+
 # Project: Ukraine Air Alert Map
 
 Static Vite + React + TypeScript PWA (Leaflet map) deployed to GitHub Pages at
