@@ -43,7 +43,7 @@ jobs:
           npm run snapshot
       - run: npm run build
       - run: npm run verify:pages -- --require-snapshot
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
