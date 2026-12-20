@@ -27,6 +27,19 @@ export interface TargetObservation {
   amount?: number | null
   /** Icon category derived only from the source-provided kind code. */
   category?: 'drone' | 'missile' | 'bomb' | 'unknown'
+  /** Source-provided object status (air objects only). */
+  status?: AirObjectStatus
+  /** Source-provided track points, oldest first. Never interpolated. */
+  trail?: TrailPoint[]
+}
+
+export type AirObjectStatus = 'active' | 'eliminated' | 'lost' | 'hit_target'
+
+export interface TrailPoint {
+  latitude: number
+  longitude: number
+  /** Source timestamp of this point (ISO). */
+  at: string
 }
 
 export type SourceStatus = 'live' | 'stale' | 'unavailable'
@@ -40,6 +53,6 @@ export interface SourceSnapshot {
   receivedAt: string | null
   /** When the source was last attempted (successfully or not), if known. */
   lastAttemptAt: string | null
-  /** Objects the source reported but this app deliberately does not show (e.g. not active). */
+  /** Objects the source reported but this app deliberately does not show (e.g. last report too old). */
   excludedCount?: number
 }

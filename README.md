@@ -16,7 +16,8 @@ A public Progressive Web App showing approximate air objects (drones, missiles, 
   the source-provided heading (configurable length), speed, source report text, and time of the last report
 - Distance from the selected point to every object, with the requested trend colours: **red = distance decreased**,
   **green = increased**, neutral otherwise
-- Only `active` objects are shown; stale ones (last report > 15 min) are hidden unless "Show stale air objects" is on
+- Objects reported in the **last hour**, like mapa.ua: active ones coloured by report age (red < 5 min, orange 5–15 min,
+  faded amber 15–60 min); shot-down, lost and hit objects in grey (can be hidden); source trails; counters per status
 - **Regional alerts** for oblasts, districts and communities, each with its source-provided alert type
   (air raid, artillery, urban combat, …) and resolved to its oblast's administrative-centre reference marker
 - Manual point selection, place search (Nominatim), and clear/change controls
@@ -33,7 +34,8 @@ A public Progressive Web App showing approximate air objects (drones, missiles, 
 - API: https://mapa.ua/api/v1/current (docs: https://mapa.ua/docs/) — no key; CORS open, so the browser calls it directly
 - Approximate positions derived from open-source monitoring reports, **not official**. Objects often have their last
   report tens of minutes to hours earlier; each object's freshness comes from its own `last_seen`.
-- `lost`, `eliminated` and `hit_target` objects are not shown (not current, or interceptions/impacts).
+- Objects older than one hour (by `last_seen`) are not shown. `lost`, `eliminated` and `hit_target` objects are shown in
+  grey and labelled, never as active.
 - Only `/current` is used; endpoints that would send your location (`/nearby`, push) are not called.
 
 ### Regional alerts — Siren / UkraineAlarm
@@ -61,7 +63,7 @@ Air objects:     browser ──► mapa.ua /api/v1/current                      
 Regional alerts: GitHub Actions cron (requested every 5 min, runs irregularly) ──► siren.pp.ua ──► alert-snapshot.json ──► GitHub Pages ──► browser (5 min)
 ```
 
-- mapa.ua: the feed is stale if its timestamp is older than 5 minutes; each object is stale 15 minutes after its last report.
+- mapa.ua: the feed is stale if its timestamp is older than 5 minutes; each object is coloured by the age of its last report and disappears 60 minutes after it.
 
 - The browser cannot call Siren directly (no CORS headers), so a scheduled workflow publishes a same-origin snapshot.
 - Freshness is measured from when the snapshot was fetched (`fetchedAt`). Data older than 15 minutes is shown as

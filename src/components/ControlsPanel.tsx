@@ -21,8 +21,8 @@ interface Props {
   setRadiusEnabled: (value: boolean) => void
   scaleEnabled: boolean
   setScaleEnabled: (value: boolean) => void
-  showStale: boolean
-  setShowStale: (value: boolean) => void
+  showInactive: boolean
+  setShowInactive: (value: boolean) => void
   sources: SourceInfo[]
   loading: boolean
   onRefresh: () => void
@@ -68,9 +68,9 @@ export function ControlsPanel(props: Props) {
             <span>{props.trajectoryKm} km ({TRAJECTORY_LIMITS.min}–{TRAJECTORY_LIMITS.max} km), drawn only along a source-provided heading</span>
           </label>
           <label className="check-row">
-            <input type="checkbox" checked={props.showStale}
-              onChange={event => props.setShowStale(event.target.checked)} />
-            Show stale air objects (last report over 15 min ago)
+            <input type="checkbox" checked={props.showInactive}
+              onChange={event => props.setShowInactive(event.target.checked)} />
+            Show shot down / lost / hit air objects (grey)
           </label>
           <label className="check-row">
             <input type="checkbox" checked={props.radiusEnabled}

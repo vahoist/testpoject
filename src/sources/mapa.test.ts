@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { categoryOf, kindLabel, normalizeMapaObjects, parseMapaCurrent } from './mapa'
+import { categoryOf, kindLabel, normalizeMapaObjects, objectLabel, parseMapaCurrent, parseTrail, statusCounts } from './mapa'
+import { ageClass } from '../lib/freshness'
 import { trajectoryLine } from '../lib/trajectory'
 import { haversineKm } from '../lib/distance'
 
@@ -11,7 +12,8 @@ const base = {
   group_id: null, original_id: null, predicted_lat: 47.84, predicted_lon: 35.14, subkind: 'drone_jet', trail: [], unit_index: 0
 }
 const active = { ...base, id: 1, kind: 'drone_piston', title: 'Шахед на Київ', status: 'active', lat: 50.1, lon: 30.9, heading: 340, speed_kmh: 165, to_city: 'kyiv', last_seen: nowSec - 60 }
-const oldActive = { ...active, id: 2, last_seen: nowSec - 3 * 3600 }
+const oldActive = { ...active, id: 2, last_seen: nowSec - 30 * 60 }
+const tooOld = { ...active, id: 6, last_seen: nowSec - 2 * 3600 }
 const lost = { ...active, id: 3, status: 'lost' }
 const eliminated = { ...active, id: 4, status: 'eliminated' }
 const hit = { ...active, id: 5, status: 'hit_target' }
@@ -39,10 +41,27 @@ describe('mapa.ua normalization', () => {
     expect(targets.map(t => t.isStale)).toEqual([false, true])
   })
 
-  it('excludes lost, eliminated and hit_target objects and counts them', () => {
+  it('shows only the last hour: older reports are excluded and counted', () => {
+    const result = normalizeMapaObjects([active, oldActive, tooOld], iso, now)
+    expect(result.targets.map(t => t.id)).toEqual(['mapa:1', 'mapa:2'])
+    expect(result.excludedCount).toBe(1)
+  })
+
+  it('keeps eliminated, lost and hit_target objects with their source status', () => {
     const result = normalizeMapaObjects([active, lost, eliminated, hit], iso, now)
-    expect(result.targets.map(t => t.id)).toEqual(['mapa:1'])
-    expect(result.excludedCount).toBe(3)
+    expect(result.targets.map(t => t.status)).toEqual(['active', 'lost', 'eliminated', 'hit_target'])
+    expect(result.excludedCount).toBe(0)
+  })
+
+  it('excludes unknown statuses instead of guessing', () => {
+    const result = normalizeMapaObjects([{ ...active, id: 30, status: 'landed' }, { ...active, id: 31, status: null }], iso, now)
+    expect(result.targets).toEqual([])
+    expect(result.excludedCount).toBe(2)
+  })
+
+  it('sums reported amounts per status', () => {
+    const { targets } = normalizeMapaObjects([{ ...active, amount: 3 }, { ...lost, amount: 2 }, eliminated, { ...hit, amount: null }], iso, now)
+    expect(statusCounts(targets)).toEqual({ active: 3, eliminated: 1, lost: 2, hit_target: 1 })
   })
 
   it('does not invent a position or heading from invalid values', () => {
@@ -60,11 +79,33 @@ describe('mapa.ua normalization', () => {
     expect(targets[3].headingDegrees).toBeNull()
   })
 
-  it('treats a missing last_seen as stale and skips objects without an id or duplicates', () => {
-    const { targets } = normalizeMapaObjects([{ ...active, id: 20, last_seen: null }, { ...active, id: undefined }, active, active, null], iso, now)
-    expect(targets.map(t => t.id)).toEqual(['mapa:20', 'mapa:1'])
-    expect(targets[0].isStale).toBe(true)
-    expect(targets[0].observedAt).toBeNull()
+  it('excludes a missing last_seen and skips objects without an id or duplicates', () => {
+    const result = normalizeMapaObjects([{ ...active, id: 20, last_seen: null }, { ...active, id: undefined }, active, active, null], iso, now)
+    expect(result.targets.map(t => t.id)).toEqual(['mapa:1'])
+    expect(result.excludedCount).toBe(1)
+  })
+
+  it('labels from the specific subkind but keeps the category from kind', () => {
+    const { targets } = normalizeMapaObjects([{ ...active, id: 40, kind: 'drone_jet', subkind: 'banderol' }], iso, now)
+    expect(targets[0].type).toBe('Banderol (S8000)')
+    expect(targets[0].category).toBe('drone')
+    expect(objectLabel('missile_cruise', 'x101')).toBe('Kh-101 cruise missile')
+    expect(objectLabel('drone_piston', 'drone_piston')).toBe('Attack drone (piston)')
+    expect(objectLabel('drone_piston', 'new_code')).toBe('Attack drone (piston)')
+    expect(objectLabel(null, 'kalibr')).toBe('Kalibr cruise missile')
+    expect(objectLabel(null, null)).toBeNull()
+  })
+
+  it('parses source trail points [lon, lat, ts] oldest first and drops invalid or out-of-window points', () => {
+    const trail = parseTrail([
+      [30.5, 50.4, nowSec - 60], [30.1, 50.0, nowSec - 600], ['x', 50, nowSec], [30, 95, nowSec],
+      [29.0, 49.0, nowSec - 2 * 3600], [30.2], 'bad'
+    ], now)
+    expect(trail.map(p => [p.longitude, p.latitude])).toEqual([[30.1, 50.0], [30.5, 50.4]])
+    expect(trail[1].at).toBe(new Date((nowSec - 60) * 1000).toISOString())
+    expect(parseTrail(null, now)).toEqual([])
+    const { targets } = normalizeMapaObjects([{ ...active, trail: [[30.1, 50.0, nowSec - 120], [30.9, 50.1, nowSec - 60]] }], iso, now)
+    expect(targets[0].trail).toHaveLength(2)
   })
 
   it('labels unknown kinds without guessing a type', () => {
@@ -78,9 +119,9 @@ describe('mapa.ua normalization', () => {
 
 describe('mapa.ua response parsing', () => {
   it('returns live status for a fresh feed', () => {
-    const result = parseMapaCurrent({ attack: null, objects: [active, lost], raw_count: 2, ts: nowSec - 10 }, now)
+    const result = parseMapaCurrent({ attack: null, objects: [active, lost, tooOld], raw_count: 3, ts: nowSec - 10 }, now)
     expect(result.sourceStatus).toBe('live')
-    expect(result.targets).toHaveLength(1)
+    expect(result.targets).toHaveLength(2)
     expect(result.excludedCount).toBe(1)
     expect(result.receivedAt).toBe(new Date((nowSec - 10) * 1000).toISOString())
     expect(result.sourceObservedAt).toBe(new Date((nowSec - 60) * 1000).toISOString())
@@ -117,5 +158,16 @@ describe('trajectory', () => {
     expect(trajectoryLine({ latitude: 50, longitude: 30 }, null, 100)).toBeNull()
     expect(trajectoryLine({ latitude: 50, longitude: 30 }, undefined, 100)).toBeNull()
     expect(trajectoryLine({ latitude: 50, longitude: 30 }, 90, 0)).toBeNull()
+  })
+})
+
+describe('report age class', () => {
+  it('is fresh under 5 min, recent up to 15 min, old after that or when unknown', () => {
+    const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+    expect(ageClass(at(4), now)).toBe('fresh')
+    expect(ageClass(at(10), now)).toBe('recent')
+    expect(ageClass(at(15), now)).toBe('recent')
+    expect(ageClass(at(16), now)).toBe('old')
+    expect(ageClass(null, now)).toBe('old')
   })
 })

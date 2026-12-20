@@ -1,8 +1,9 @@
 import type { SourceSnapshot } from '../types'
 import type { DistanceRow, SortMode } from '../hooks/useDistanceRows'
+import { minutesAgo } from '../lib/freshness'
 import { formatTime } from './format'
-import { CATEGORY_SYMBOLS } from './symbols'
-import { MAPA_DOCS_URL } from '../sources/mapa'
+import { airAppearance, countsText } from './symbols'
+import { MAPA_DOCS_URL, type StatusCounts } from '../sources/mapa'
 
 interface Props {
   rows: DistanceRow[]
@@ -10,8 +11,9 @@ interface Props {
   hasPoint: boolean
   sortMode: SortMode
   setSortMode: (mode: SortMode) => void
-  showStale: boolean
-  staleHiddenCount: number
+  counts: StatusCounts
+  showInactive: boolean
+  inactiveHiddenCount: number
 }
 
 function trendText(row: DistanceRow): string {
@@ -23,16 +25,11 @@ function trendText(row: DistanceRow): string {
   }
 }
 
-function minutesAgo(iso: string | null, now = Date.now()): string {
-  if (!iso) return 'time unknown'
-  const minutes = Math.round((now - Date.parse(iso)) / 60_000)
-  return minutes < 1 ? 'just now' : `${minutes} min ago`
-}
-
-export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode, showStale, staleHiddenCount }: Props) {
+export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode, counts, showInactive, inactiveHiddenCount }: Props) {
   const status = snapshot?.sourceStatus
   const hasData = !!snapshot?.receivedAt
   const effectiveSort = hasPoint ? sortMode : 'type'
+  const now = Date.now()
 
   return (
     <section className="distance-section" aria-labelledby="air-heading">
@@ -41,15 +38,16 @@ export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode
           <h2 id="air-heading">Air objects (approximate)</h2>
           <p className="alert-count">
             {hasData
-              ? `${rows.length} active object${rows.length === 1 ? '' : 's'} shown` +
-                (!showStale && staleHiddenCount > 0 ? ` · ${staleHiddenCount} stale hidden` : '') +
-                (snapshot?.excludedCount ? ` · ${snapshot.excludedCount} lost/eliminated not shown` : '')
+              ? `Last hour: ${countsText(counts)}` +
+                (!showInactive && inactiveHiddenCount > 0 ? ` · ${inactiveHiddenCount} shot down/lost/hit hidden` : '') +
+                (snapshot?.excludedCount ? ` · ${snapshot.excludedCount} older reports not shown` : '')
               : 'Object count unavailable'}
           </p>
           <p>
             Positions are approximate, derived by <a href={MAPA_DOCS_URL} target="_blank" rel="noreferrer">mapa.ua</a> from
-            open-source monitoring reports — not official or radar data. An object is stale when its last report is older than
-            15 minutes. Red/green trend compares the distance with the previous update.
+            open-source monitoring reports — not official or radar data. Only objects reported in the last hour are shown;
+            colour shows the age of the last report, grey marks shot-down, lost or hit objects. Red/green trend compares the
+            distance with the previous update.
           </p>
         </div>
         <label>
@@ -78,9 +76,9 @@ export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode
             ? 'Waiting for air-object data from mapa.ua.'
             : !hasData
               ? 'No air-object data is available from mapa.ua.'
-              : staleHiddenCount > 0 && !showStale
-                ? `No recently reported air objects. ${staleHiddenCount} active object${staleHiddenCount === 1 ? '' : 's'} with older reports ${staleHiddenCount === 1 ? 'is' : 'are'} hidden; enable "Show stale air objects" to see them.`
-                : 'mapa.ua currently reports no active air objects.'}
+              : inactiveHiddenCount > 0 && !showInactive
+                ? `No active air objects in the last hour. ${inactiveHiddenCount} shot-down/lost/hit report${inactiveHiddenCount === 1 ? ' is' : 's are'} hidden; enable "Show shot down / lost / hit" to see ${inactiveHiddenCount === 1 ? 'it' : 'them'}.`
+                : 'mapa.ua reports no air objects in the last hour.'}
         </p>
       ) : (
         <div className="table-scroll">
@@ -91,7 +89,7 @@ export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode
                 <th role="columnheader" scope="col">Report (source text)</th>
                 <th role="columnheader" scope="col">Heading / speed</th>
                 <th role="columnheader" scope="col">Last report</th>
-                <th role="columnheader" scope="col">Freshness</th>
+                <th role="columnheader" scope="col">Status</th>
                 <th role="columnheader" scope="col">Distance</th>
                 <th role="columnheader" scope="col">Trend</th>
               </tr>
@@ -99,11 +97,12 @@ export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode
             <tbody role="rowgroup">
               {rows.map(row => {
                 const object = row.target
-                const symbol = CATEGORY_SYMBOLS[object.category ?? 'unknown']
+                const appearance = airAppearance(object, now)
+                const inactive = appearance.status !== 'active'
                 return (
-                  <tr key={object.id} className={`${row.trend}${object.isStale ? ' stale-row' : ''}`} role="row">
+                  <tr key={object.id} className={`${row.trend}${inactive ? ' inactive-row' : ''}`} role="row">
                     <td role="cell" data-label="Type">
-                      <span><span className={`type-badge air-${object.category ?? 'unknown'}`} aria-hidden="true">{symbol.letter}</span>{' '}
+                      <span><span className={`type-badge tone-${appearance.tone}`} aria-hidden="true">{appearance.glyph}</span>{' '}
                         {object.type ?? 'Unclassified'}{object.amount && object.amount > 1 ? ` × ${object.amount}` : ''}</span>
                     </td>
                     <td role="cell" data-label="Report">{object.displayName}</td>
@@ -111,8 +110,10 @@ export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode
                       {object.headingDegrees !== null && object.headingDegrees !== undefined ? `${Math.round(object.headingDegrees)}°` : 'Not provided'}
                       {object.speedKmh ? ` · ${Math.round(object.speedKmh)} km/h` : ''}
                     </td>
-                    <td role="cell" data-label="Last report" className="nowrap">{formatTime(object.observedAt)}</td>
-                    <td role="cell" data-label="Freshness">{object.isStale ? `Stale (${minutesAgo(object.observedAt)})` : `Current (${minutesAgo(object.observedAt)})`}</td>
+                    <td role="cell" data-label="Last report" className="nowrap">
+                      {formatTime(object.observedAt)} <span className={`age-chip tone-${appearance.tone}`}>{minutesAgo(object.observedAt, now)}</span>
+                    </td>
+                    <td role="cell" data-label="Status">{appearance.statusLabel}</td>
                     <td role="cell" data-label="Distance" className="nowrap">
                       {row.distance !== null ? `${row.distance.toFixed(1)} km` : object.latitude === null ? 'Location unknown' : 'Select a point'}
                     </td>

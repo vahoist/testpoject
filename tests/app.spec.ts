@@ -76,21 +76,30 @@ test('shows regional alerts from the snapshot as references, not target tracks',
   await expect(page.locator('.target-icon')).toHaveCount(2)
 })
 
-test('shows active mapa.ua air objects with markers, trajectories and details', async ({ page }) => {
+test('shows last-hour mapa.ua air objects in every status, with trails and trajectories', async ({ page }) => {
   await serveSnapshot(page, snapshot())
+  const t = nowSec()
   await serveMapa(page, mapaBody([
-    airObject(),
-    airObject({ id: 102, kind: 'missile_cruise', title: 'Ракета на Одесу', lat: 46.6, lon: 30.9, heading: 10 }),
-    airObject({ id: 103, status: 'eliminated' }),
-    airObject({ id: 104, status: 'lost' })
+    airObject({ trail: [[32.5, 49.6, t - 600], [32.0, 49.8, t - 300], [31.5, 50.0, t - 60]] }),
+    airObject({ id: 102, kind: 'missile_cruise', subkind: 'x101', title: 'Ракета на Одесу', lat: 46.6, lon: 30.9, heading: 10, amount: 2 }),
+    airObject({ id: 103, status: 'eliminated', title: 'Збито', lat: 49.5, lon: 30.0 }),
+    airObject({ id: 104, status: 'lost', title: 'Зник', lat: 49.0, lon: 29.0 }),
+    airObject({ id: 105, title: 'Old', last_seen: t - 2 * 3600 })
   ]))
   await page.goto('./')
-  await expect(page.getByText('2 active objects shown · 2 lost/eliminated not shown')).toBeVisible()
-  await expect(page.locator('.air-icon')).toHaveCount(2)
+  await expect(page.getByText('Last hour: 3 active · 1 shot down · 1 lost · 0 hit target · 1 older reports not shown')).toBeVisible()
+  await expect(page.locator('.air-counters')).toContainText('Active 3')
+  await expect(page.locator('.air-icon')).toHaveCount(4)
+  await expect(page.locator('.air-icon.tone-fresh')).toHaveCount(2)
+  await expect(page.locator('.air-icon.tone-eliminated')).toHaveCount(1)
+  await expect(page.locator('.air-icon.tone-lost')).toHaveCount(1)
+  // Trajectories only for flying (active) objects; the trail comes from source points.
   await expect(page.locator('path.trajectory-line')).toHaveCount(2)
+  await expect(page.locator('path.trail-line')).toHaveCount(1)
   await expect(page.getByRole('cell', { name: 'Шахед курсом на Київ' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: /Cruise missile/ })).toBeVisible()
-  await expect(page.getByRole('cell', { name: '300° · 160 km/h' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /Kh-101 cruise missile × 2/ })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Shot down' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '300° · 160 km/h' }).first()).toBeVisible()
 })
 
 test('marks a decreasing distance red and an increasing one green', async ({ page }) => {
@@ -114,15 +123,31 @@ test('marks a decreasing distance red and an increasing one green', async ({ pag
   expect(await farther.locator('td').last().evaluate(el => getComputedStyle(el).color)).toBe('rgb(23, 107, 52)')
 })
 
-test('hides stale air objects by default and shows them on request', async ({ page }) => {
+test('colours active objects by report age and can hide grey (shot down/lost) objects', async ({ page }) => {
   await serveSnapshot(page, snapshot())
-  await serveMapa(page, mapaBody([airObject({ id: 1, last_seen: nowSec() - 2 * 3600 })]))
+  const t = nowSec()
+  await serveMapa(page, mapaBody([
+    airObject({ id: 1, last_seen: t - 10 * 60, lat: 50.0 }),
+    airObject({ id: 2, last_seen: t - 40 * 60, lat: 48.5 }),
+    airObject({ id: 3, status: 'eliminated', lat: 47.5 })
+  ]))
   await page.goto('./')
-  await expect(page.getByText(/No recently reported air objects\. 1 active object with older reports is hidden/)).toBeVisible()
+  await expect(page.locator('.air-icon.tone-recent')).toHaveCount(1)
+  await expect(page.locator('.air-icon.tone-old')).toHaveCount(1)
+  await expect(page.locator('.air-icon.tone-eliminated')).toHaveCount(1)
+  await expect(page.locator('#air-table .age-chip.tone-old')).toHaveText(/^4\d min ago$/)
+  await page.getByLabel('Show shot down / lost / hit air objects (grey)').uncheck()
+  await expect(page.locator('.air-icon')).toHaveCount(2)
+  await expect(page.getByText(/1 shot down\/lost\/hit hidden/)).toBeVisible()
+})
+
+test('explains when only grey objects exist and they are hidden', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject({ id: 1, status: 'lost' })]))
+  await page.goto('./')
+  await page.getByLabel('Show shot down / lost / hit air objects (grey)').uncheck()
+  await expect(page.getByText(/No active air objects in the last hour\. 1 shot-down\/lost\/hit report is hidden/)).toBeVisible()
   await expect(page.locator('.air-icon')).toHaveCount(0)
-  await page.getByLabel('Show stale air objects').check()
-  await expect(page.locator('.air-icon.stale')).toHaveCount(1)
-  await expect(page.getByRole('cell', { name: /^Stale \(\d+ min ago\)$/ })).toBeVisible()
 })
 
 test('reports a mapa.ua failure without fabricating objects', async ({ page }) => {

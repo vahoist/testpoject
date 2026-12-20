@@ -37,7 +37,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 16px; }
 .leaflet-container { width: 100%; height: 100%; background: #dce8ef; }
 .clear-point { position: absolute; z-index: 500; top: 12px; right: 12px; border: 1px solid #9aaabd; border-radius: 6px; background: #fff; padding: 8px 10px; box-shadow: 0 2px 8px rgb(0 0 0 / 18%); }
 .selected-point-icon span { display: block; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #1565c0; box-shadow: 0 0 0 2px #1565c0; }
-.target-icon span { display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid #fff; border-radius: 50%; background: #d97706; color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); font-size: 18px; }
+.target-icon span { display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid #fff; border-radius: 50%; background: #c01048; color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); font-size: 18px; }
 
 .controls { background: #fff; border: 1px solid #ccd6df; border-radius: 8px; }
 .controls details { padding: 12px; }
@@ -116,18 +116,30 @@ footer { color: #526170; font-size: 0.85rem; padding: 8px 4px 16px; }
   td::before { content: attr(data-label); content: attr(data-label) / ""; font-weight: 700; color: #46525e; }
 }
 
-/* Air objects (mapa.ua). Category = colour + letter, so meaning never relies on colour alone. */
+/* Air objects (mapa.ua). Letter = type, colour = age of the last report (docs/UI_DESIGN.md §5);
+   status glyphs ✕ ? ✷ mark shot-down / lost / hit objects, so meaning never relies on colour alone. */
+:root { --fresh: #d92d20; --recent: #f79009; --old: #b7954a; --grey: #98a2b3; --grey-dark: #475467; }
 .status-pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-.air-icon span, .type-badge { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 800; }
+.air-icon span, .type-badge, .age-chip, .counter { color: #fff; font-weight: 800; }
+.air-icon span, .type-badge { display: inline-grid; place-items: center; border-radius: 50%; }
 .air-icon span { width: 28px; height: 28px; border: 2px solid #fff; box-shadow: 0 1px 6px rgb(0 0 0 / 45%); font-size: 14px; }
 .type-badge { width: 20px; height: 20px; font-size: 11px; vertical-align: middle; }
-.air-drone span, .type-badge.air-drone { background: #b42318; }
-.air-missile span, .type-badge.air-missile { background: #5b21b6; }
-.air-bomb span, .type-badge.air-bomb { background: #7c4a03; }
-.air-unknown span, .type-badge.air-unknown { background: #4b5563; }
-.type-badge.region { background: #d97706; }
-.air-icon.stale span { opacity: 0.5; border-style: dashed; }
-tr.stale-row td { color: #6b7785; }
+.age-chip, .counter { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 0.78rem; }
+.tone-fresh span, .type-badge.tone-fresh, .age-chip.tone-fresh, .counter.tone-fresh { background: var(--fresh); }
+/* Dark text on orange/amber keeps the glyph readable (white would be below 3:1). */
+.tone-recent span, .type-badge.tone-recent, .age-chip.tone-recent { background: var(--recent); color: #17212b; }
+.tone-old span, .type-badge.tone-old, .age-chip.tone-old { background: var(--old); color: #17212b; }
+.air-icon.tone-old span { opacity: 0.6; }
+.tone-eliminated span, .type-badge.tone-eliminated, .age-chip.tone-eliminated, .counter.tone-eliminated { background: var(--grey); color: #17212b; }
+.tone-hit_target span, .type-badge.tone-hit_target, .age-chip.tone-hit_target, .counter.tone-hit_target { background: var(--grey-dark); }
+.tone-lost span, .type-badge.tone-lost, .age-chip.tone-lost, .counter.tone-lost { background: #fff; color: var(--grey-dark); border: 2px dashed var(--grey); }
+.air-icon.tone-lost span { box-shadow: none; }
+.type-badge.tone-legend { background: #344054; }
+.type-badge.region { background: #c01048; }
+tr.inactive-row td { color: #6b7785; }
+.air-counters { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; width: 100%; margin: 0; }
+.counter-note { font-size: 0.78rem; color: #506176; }
+.legend-line.trail { border-top-color: var(--fresh); border-top-style: dashed; opacity: 0.6; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; font-size: 0.85rem; color: #46525e; }
 .map-legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .legend-line { display: inline-block; width: 22px; border-top: 2px dashed #7a1f1f; }

@@ -5,8 +5,9 @@ import type { TargetObservation } from '../types'
 import { geodesicCircle, type Point } from '../lib/geodesic'
 import { groupByLocation } from '../lib/grouping'
 import { trajectoryLine } from '../lib/trajectory'
+import { minutesAgo } from '../lib/freshness'
 import { formatTime } from './format'
-import { CATEGORY_SYMBOLS } from './symbols'
+import { airAppearance, type AirAppearance, type AirTone } from './symbols'
 
 const selectedIcon = L.divIcon({
   className: 'selected-point-icon',
@@ -22,21 +23,26 @@ const regionIcon = L.divIcon({
   iconAnchor: [17, 17]
 })
 
-// Icon HTML contains only fixed strings from CATEGORY_SYMBOLS, never source text.
+// Icon HTML contains only fixed glyphs from symbols.ts, never source text.
 const airIcons = new Map<string, L.DivIcon>()
-function airIcon(category: NonNullable<TargetObservation['category']>, stale: boolean): L.DivIcon {
-  const key = `${category}|${stale}`
+function airIcon({ tone, glyph }: AirAppearance): L.DivIcon {
+  const key = `${tone}|${glyph}`
   let icon = airIcons.get(key)
   if (!icon) {
     icon = L.divIcon({
-      className: `air-icon air-${category}${stale ? ' stale' : ''}`,
-      html: `<span aria-hidden="true">${CATEGORY_SYMBOLS[category].letter}</span>`,
+      className: `air-icon tone-${tone}`,
+      html: `<span aria-hidden="true">${glyph}</span>`,
       iconSize: [28, 28],
       iconAnchor: [14, 14]
     })
     airIcons.set(key, icon)
   }
   return icon
+}
+
+/** Trail colours match the icon tone (CSS cannot style Leaflet paths through pathOptions). */
+const TRAIL_COLOURS: Record<AirTone, string> = {
+  fresh: '#d92d20', recent: '#f79009', old: '#b7954a', eliminated: '#98a2b3', lost: '#98a2b3', hit_target: '#475467'
 }
 
 function MapClickHandler({ onSelect }: { onSelect: (point: Point) => void }) {
@@ -65,12 +71,25 @@ export function AlertMap({ regions, airObjects, selectedPoint, onSelect, radiusE
     () => selectedPoint && radiusEnabled ? geodesicCircle(selectedPoint, radiusKm) : null,
     [selectedPoint, radiusEnabled, radiusKm]
   )
-  const placed = useMemo(() => airObjects
-    .filter(object => object.latitude !== null && object.longitude !== null)
-    .map(object => ({
-      object,
-      trajectory: trajectoryLine({ latitude: object.latitude!, longitude: object.longitude! }, object.headingDegrees, trajectoryKm)
-    })), [airObjects, trajectoryKm])
+  const placed = useMemo(() => {
+    const now = Date.now()
+    return airObjects
+      .filter(object => object.latitude !== null && object.longitude !== null)
+      .map(object => {
+        const appearance = airAppearance(object, now)
+        return {
+          object,
+          appearance,
+          // A heading is only meaningful while the object is still flying.
+          trajectory: appearance.status === 'active'
+            ? trajectoryLine({ latitude: object.latitude!, longitude: object.longitude! }, object.headingDegrees, trajectoryKm)
+            : null,
+          trail: object.trail && object.trail.length > 1
+            ? object.trail.map(point => [point.latitude, point.longitude] as [number, number])
+            : null
+        }
+      })
+  }, [airObjects, trajectoryKm])
 
   return (
     <MapContainer center={[49.0, 31.5]} zoom={6} minZoom={5} maxZoom={18} scrollWheelZoom aria-label="Map of Ukraine">
@@ -97,25 +116,29 @@ export function AlertMap({ regions, airObjects, selectedPoint, onSelect, radiusE
           </Marker>
         )
       })}
-      {placed.map(({ object, trajectory }) => trajectory && (
+      {placed.map(({ object, appearance, trail }) => trail && (
         // className must be a creation-time prop: react-leaflet applies pathOptions via setStyle(), which ignores it.
-        <Polyline key={`${object.id}-trajectory`} positions={trajectory} interactive={false} className="trajectory-line"
-          pathOptions={{ color: '#7a1f1f', weight: 2, opacity: object.isStale ? 0.35 : 0.8, dashArray: '4 6' }} />
+        <Polyline key={`${object.id}-trail`} positions={trail} interactive={false} className="trail-line"
+          pathOptions={{ color: TRAIL_COLOURS[appearance.tone], weight: 2, opacity: 0.5, dashArray: '6 5' }} />
       ))}
-      {placed.map(({ object }) => {
-        const category = object.category ?? 'unknown'
-        const label = `${object.type ?? 'Unclassified air object'}${object.isStale ? ' (stale)' : ''}: ${object.displayName}`
+      {placed.map(({ object, appearance, trajectory }) => trajectory && (
+        <Polyline key={`${object.id}-trajectory`} positions={trajectory} interactive={false} className="trajectory-line"
+          pathOptions={{ color: '#7a1f1f', weight: 2, opacity: appearance.tone === 'old' ? 0.35 : 0.8, dashArray: '4 6' }} />
+      ))}
+      {placed.map(({ object, appearance }) => {
+        const label = `${object.type ?? 'Unclassified air object'} (${appearance.statusLabel.toLowerCase()}, ${minutesAgo(object.observedAt)}): ${object.displayName}`
         return (
-          <Marker key={object.id} position={[object.latitude!, object.longitude!]} icon={airIcon(category, object.isStale)}
-            title={label} alt={label} zIndexOffset={500}>
+          <Marker key={object.id} position={[object.latitude!, object.longitude!]} icon={airIcon(appearance)}
+            title={label} alt={label} zIndexOffset={appearance.status === 'active' ? 500 : 400}>
             <Popup>
               <p className="popup-entry">
                 <strong>{object.type ?? 'Unclassified air object'}</strong>{object.amount && object.amount > 1 ? ` × ${object.amount}` : ''}<br />
+                Status (source): {appearance.statusLabel}<br />
                 Report: {object.displayName}<br />
                 Heading: {object.headingDegrees !== null && object.headingDegrees !== undefined ? `${Math.round(object.headingDegrees)}°` : 'not provided'}
                 {object.speedKmh ? ` · ${Math.round(object.speedKmh)} km/h` : ''}<br />
                 {object.destination ? <>Destination (source): {object.destination}<br /></> : null}
-                Last report: {formatTime(object.observedAt)} {object.isStale ? '— STALE' : ''}<br />
+                Last report: {formatTime(object.observedAt)} ({minutesAgo(object.observedAt)})<br />
                 Approximate position from {object.source}
               </p>
             </Popup>

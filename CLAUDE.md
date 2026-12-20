@@ -10,7 +10,7 @@ any code change should go via : feature branch (tests if needed, remove not need
 
 Static Vite + React + TypeScript PWA (Leaflet map) deployed to GitHub Pages at
 https://vahoist.github.io/testpoject/. Full product requirements live in
-[instructions/instructions.md](instructions/instructions.md). The approved next UI (not implemented yet) is in
+[instructions/instructions.md](instructions/instructions.md). The approved UI redesign (step A done, B–D pending) is in
 [docs/UI_DESIGN.md](docs/UI_DESIGN.md), with an offline mockup in `docs/ui-mockup.html`.
 
 The handoff document below holds the current state, data rules, code map, environment gotchas, verification
