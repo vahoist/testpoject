@@ -1,0 +1,101 @@
+# Project state and handoff
+
+Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
+Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
+
+_Last updated: 2026-12-20 (mapa.ua air-object layer added)._
+
+## 1. What the app is
+
+Static Vite + React 19 + TypeScript PWA with a Leaflet map, deployed to GitHub Pages:
+https://vahoist.github.io/testpoject/ (repo `vahoist/testpoject`, production branch `master`).
+Product requirements: [instructions/instructions.md](../instructions/instructions.md). Purpose of the repo for the owner:
+learning modern AI-agent development workflows.
+
+Two data layers, both shown on one map and in two tables:
+
+| Layer | Source | Path to browser | Refresh | Freshness rule |
+| --- | --- | --- | --- | --- |
+| Air objects (drones, missiles, bombs) | mapa.ua `GET /api/v1/current` | Browser fetches directly (CORS `*`, no key) | 15 s default (10–300) | Per object from `last_seen`: stale after 15 min; feed stale if `ts` > 5 min |
+| Regional alerts | Siren `/api/v3/alerts` + `/regions` | GitHub Actions cron → `alert-snapshot.json` on Pages (Siren has no CORS) | page polls 5 min (1–15) | Snapshot stale 15 min after `fetchedAt` |
+
+## 2. Non-negotiable data rules
+
+- Never invent positions, types, headings, timestamps, or source status. Unknown stays unknown.
+- mapa.ua data is **approximate, open-source-derived** (Telegram monitoring messages), not official — label it so everywhere.
+- Show only mapa.ua objects with `status: "active"`; `lost`, `eliminated`, and `hit_target` are excluded (sensitive / not current) and counted.
+- Stale air objects are hidden by default ("Show stale air objects" toggle); when shown they are faded and labelled.
+- Trajectories only along a source-provided `heading`; trends only for `locationKind: 'target'` with the same `id` and the same selected point.
+- Regional-alert markers are oblast-centre **references**, never target positions.
+- Never call mapa.ua `/nearby` or push endpoints: they would send the user's point to a third party. Distances are computed in the browser.
+- A failed fetch keeps the last valid data, marks it unavailable/stale, and never substitutes data.
+
+## 3. Code map
+
+```
+src/
+  sources/   adapter.ts (SourceAdapter interface) · mapa.ts (air objects) · siren.ts (regional snapshot)
+             regions.ts (oblast reference coords by UkraineAlarm State ID)
+  lib/       distance (haversine) · geodesic (circle, destinationPoint) · trajectory · trends · freshness
+             retry (bounded retry + poll backoff) · signals (AbortSignal fallbacks for old Safari) · snapshot (merge) · grouping
+  hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
+             trends, sorting) · usePersistentState (localStorage, validated)
+  components/ AlertMap · AirObjectTable · AlertTable · ControlsPanel · PlaceSearch (Nominatim) · symbols · format
+  config.ts  all user-facing limits/defaults
+scripts/     fetch-alert-snapshot.mjs + snapshot-lib.mjs (Actions) · verify-pages-output.mjs (dist checks incl. CSP)
+tests/       app.spec.ts (Playwright e2e, desktop + Pixel 7; mapa.ua and the snapshot are always mocked)
+```
+
+Security: production CSP is injected at build time in `vite.config.ts` (`connect-src` = self, Nominatim, mapa.ua). Adding a
+new external host requires updating it, or requests fail silently in production only.
+
+## 4. Local environment (owner's machine) — gotchas
+
+- Windows 11 host; the repo lives in WSL (`\\wsl$\Ubuntu\home\vahoi\projects\testpoject\testpoject`).
+- **Node is not installed on the host.** Run everything in Docker inside WSL:
+  - Node: `node:22-bookworm`; Playwright: `mcr.microsoft.com/playwright:v1.66.0-noble` (must match `@playwright/test`).
+  - Mount the repo, run as the WSL user (`--user $(id -u):$(id -g) -e HOME=/tmp`), `--network host`.
+- **Quoting:** PowerShell → `wsl` → `bash -c "..."` mangles quotes and pipes. Put commands in a script file and run
+  `wsl -d Ubuntu -- bash /mnt/c/.../script.sh`.
+- Git runs on Windows (`core.autocrlf=true`), so files in the working tree may have CRLF after checkout; regex/sed
+  multi-line edits can fail — prefer exact-string edits.
+- GitHub CLI: `C:\Program Files\GitHub CLI\gh.exe` (not on PATH in older shells), authenticated as `vahoist`.
+  Git push works over SSH from Windows Git.
+
+## 5. Workflow and verification
+
+Branch → PR → CI → review (fix) → merge → check the deploy and the live site. Never push to `master` directly.
+
+1. `npm run lint && npm test && npm run build && npm run verify:pages` (unit tests cover `src/` and `scripts/`).
+2. `npm run test:e2e` (Playwright, starts `vite preview` on :4173).
+3. Live smoke test before/after merge: `npm run snapshot && npm run build`, then a throwaway Playwright spec without
+   route mocks against `./` (local) or `https://vahoist.github.io/testpoject/` (prod). Check: status pills, object counts,
+   no console errors (CSP violations appear there), no horizontal overflow on Pixel 7. Delete the spec afterwards.
+4. CI (`.github/workflows/ci.yml`) runs all of the above on PRs. Deploy (`deploy.yml`) runs on `master` pushes, manual
+   dispatch, and cron `*/5`; scheduled runs skip lint/tests.
+5. After merge: `gh run watch` the deploy, then run the prod smoke test.
+
+## 6. Open issues and backlog
+
+- **Cron never fired** (as of 2026-12-20 the `*/5` schedule has produced no runs). Regional alerts therefore refresh only
+  on pushes. Check `gh run list --workflow deploy.yml --event schedule`. Fix options: wait (GitHub sometimes delays new
+  schedules), trigger via an external free pinger calling `workflow_dispatch`, or a small relay (needs the owner's
+  approval of any provider; no paid services without approval).
+- **mapa.ua terms:** personal/open-data use is free without a key; a large-scale public site should request a free key
+  (contact on https://mapa.ua/docs/). Not requested yet — owner's decision.
+- **mapa.ua freshness:** most `active` objects are reported tens of minutes to hours ago; only a few are fresh at any time.
+  Possible improvement: use `trail` (timestamped points) to show the true time of the latest position.
+- `/current` is ~200 KB per poll (trails included); at 15 s that is ~50 MB/hour per visible tab. Polling pauses when hidden.
+- Dependabot: one grouped PR per ecosystem per month, majors ignored. ESLint 10 and TypeScript 7 were blocked by peer
+  ranges of `eslint-plugin-react-hooks@5` and `typescript-eslint@8`; upgrade manually when those support them.
+- PWA icon is a single SVG; PNG icons (192/512) would improve install prompts on some platforms.
+
+## 7. Decision log
+
+| Date | Decision | Why |
+| --- | --- | --- |
+| 2026-12-18 | Static Pages + Actions snapshot for Siren | Siren has no CORS; no secrets or paid hosting needed |
+| 2026-12-20 | Staleness from fetch time, not alert start | Long-running alerts were all flagged stale |
+| 2026-12-20 | `dist/` not committed; CI on PRs; Node 22 | Reproducible builds; master build had been broken unnoticed |
+| 2026-12-20 | Add mapa.ua as the air-object layer | Only source with per-object position/heading; CORS open, no key |
+| 2026-12-20 | Only `active` mapa.ua objects; stale hidden by default | Avoid showing interceptions/impacts and presenting old positions as current |

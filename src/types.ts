@@ -18,6 +18,15 @@ export interface TargetObservation {
   /** Name of the reference location used for the marker, when locationKind is a reference. */
   referenceName: string | null
   locationKind: LocationKind
+  /** Source-provided direction of travel in degrees (0 = north). Never derived from a single point. */
+  headingDegrees?: number | null
+  speedKmh?: number | null
+  /** Source-provided destination name, if any. */
+  destination?: string | null
+  /** Number of objects in this group, as reported by the source. */
+  amount?: number | null
+  /** Icon category derived only from the source-provided kind code. */
+  category?: 'drone' | 'missile' | 'bomb' | 'unknown'
 }
 
 export type SourceStatus = 'live' | 'stale' | 'unavailable'
@@ -31,4 +40,6 @@ export interface SourceSnapshot {
   receivedAt: string | null
   /** When the source was last attempted (successfully or not), if known. */
   lastAttemptAt: string | null
+  /** Objects the source reported but this app deliberately does not show (e.g. not active). */
+  excludedCount?: number
 }

@@ -1,6 +1,9 @@
 # Data sources and licensing
 
-## Primary data source
+The app uses two sources: **mapa.ua** for approximate air objects (see [mapa.ua API](#mapaua-api-checked-2026-12-20)) and
+**Siren** for regional alerts (below).
+
+## Regional alerts: Siren
 
 **Siren public Ukraine alarm wrapper**
 
@@ -10,7 +13,7 @@
 
 The wrapper is a public HTTP adapter around an official/established alert API. It reports active regional alarms. It has a documented limit of 50 requests per minute per IP. The repository does not publish a source-data license in the wrapper documentation, so the app does not claim a more permissive status than usage is stated to allow.
 
-The source does **not** provide individual target coordinates, target types, speed, heading, or stable target identity. The app intentionally omits target markers. Regional alert status is shown instead.
+This source does **not** provide individual target coordinates, target types, speed, heading, or stable target identity, so its markers are oblast-centre references only. Individual air objects come from mapa.ua.
 
 The browser cannot request this endpoint directly because the service does not return an `Access-Control-Allow-Origin` header for the Pages origin (verified 2026-12-20). GitHub Actions fetches `/api/v3/alerts` and `/api/v3/regions` on a five-minute schedule and publishes a same-origin static JSON snapshot (schema version 2: `fetchedAt`, `lastAttemptAt`, `error`, raw `records`, and a minimal `stateByRegionId` map) with the site. This avoids browser CORS and requires no API key. Scheduled workflows may be delayed or skipped; the app shows the fetch timestamp and marks data stale 15 minutes after `fetchedAt`. If a fetch fails, the previously published valid records are kept with their original `fetchedAt` and the error is published alongside them; with no previous valid data, an explicit unavailable snapshot is published. Nothing is fabricated.
 
@@ -25,7 +28,7 @@ Each alert record has `regionId`, `regionType` (`State` / `District` / `Communit
 | [Siren](https://github.com/PaulAnnekov/uasiren) | Regional alerts (oblast/district/community) | No key, 50 req/min/IP | No | **Yes** (via Actions snapshot) |
 | [UkraineAlarm API](https://api.ukrainealarm.com/swagger/index.html) | Regional alerts, history (the upstream behind Siren) | API key on request | Not verified | No (key cannot be kept secret in a static site) |
 | [alerts.in.ua](https://devs.alerts.in.ua/) | Regional alerts, history | App token on request | Not verified | No (same reason) |
-| [mapa.ua](https://mapa.ua/docs/) | **Individual air objects** (drones, missiles, guided bombs): position, heading, speed, trail, predicted position, target city, status | No key; open for personal and open-data/OSINT use; key requested for large-scale public or commercial use | **Yes** (`*`) | **Not yet**, see below |
+| [mapa.ua](https://mapa.ua/docs/) | **Individual air objects** (drones, missiles, bombs): position, heading, speed, trail, predicted position, target city, status | No key; open for personal and open-data/OSINT use; key requested for large-scale public or commercial use | **Yes** (`*`) | **Yes** (browser, `/current` only) |
 
 ### mapa.ua API (checked 2026-12-20)
 
@@ -36,7 +39,7 @@ Documentation: https://mapa.ua/docs/ — base URL `https://mapa.ua/api/v1`, JSON
 behind Cloudflare with `max-age=5`. `/current` was ~216 KB (trails included). The docs say Cloudflare may block heavy
 automated use and offer a free key for that case.
 
-**What `/current` returned:** an active attack with 147 objects (69 piston drones, 64 jet drones, 10 guided bombs, 4 FPV),
+**What `/current` returned:** an active attack with 147 objects (69 piston drones, 64 jet drones, 10 bombs, 4 FPV),
 every one with `lat`/`lon` and `heading`, plus `speed_kmh`, `trail` (`[lon, lat, unix]`), `predicted_lat/lon`, `to_city`,
 `first_seen`/`last_seen`, stable `id`, and `status` (`active`, `lost`, `eliminated`, `hit_target`).
 
@@ -52,10 +55,14 @@ every one with `lat`/`lon` and `heading`, plus `speed_kmh`, `trail` (`[lon, lat,
 - **Sensitive content.** `eliminated`/`hit_target` statuses relate to interceptions and impacts; consider showing only
   `active` objects.
 
-**Fit with the requirements:** this is the only checked source that supplies target coordinates, type, timestamp, stable
-identity, and direction, which would enable the target markers, distance trends, and trajectories that the instructions ask for
-and the app currently marks unavailable. Integrating it is a product decision (secondary source, labelled approximate,
-per-object staleness from `last_seen`, `connect-src https://mapa.ua` in the CSP) and has not been implemented.
+**How the app uses it** (`src/sources/mapa.ts`): this is the only checked source that supplies target coordinates, type,
+timestamp, stable identity, and direction, so it powers the target markers, distance trends, and trajectories.
+- Browser polls `/current` every 15 s by default (10–300 s), with no custom headers (no CORS preflight), no cookies, no referrer.
+- Only `status: "active"` objects are kept; others are counted as "lost/eliminated not shown".
+- Each object's freshness comes from `last_seen` (stale after 15 min); stale objects are hidden by default.
+- Type labels come only from the source `kind` code; unknown codes show as "Unclassified (source code …)".
+- Trajectories are drawn geodesically along the source `heading`; trends compare the same `id` between updates.
+- Production CSP allows `connect-src https://mapa.ua`.
 
 `map.ukrainianalarm.com` could not be reached (DNS failure) and is not used.
 

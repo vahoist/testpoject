@@ -1,4 +1,7 @@
-/** User-configurable limits. Refresh is bounded below by the snapshot cadence to avoid pointless polling. */
+/** User-configurable limits. */
+/** Regional alerts come from a snapshot published every ~5 min, so polling faster is pointless. */
 export const REFRESH_LIMITS = { default: 300, min: 60, max: 900 }
+/** mapa.ua air objects: 15 s default (per the requirements); the API caches responses for 5 s. */
+export const AIR_REFRESH_LIMITS = { default: 15, min: 10, max: 300 }
 export const RADIUS_LIMITS = { default: 100, min: 10, max: 1000 }
 export const TRAJECTORY_LIMITS = { default: 25, min: 5, max: 500 }
