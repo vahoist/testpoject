@@ -35,10 +35,12 @@ jobs:
         if: github.event_name != 'schedule'
         run: npm run lint && npm test
       - name: Fetch public alert snapshot
-        env:
-          # Kept (and marked stale over time) if the upstream fetch fails.
-          PREVIOUS_SNAPSHOT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/alert-snapshot.json
-        run: npm run snapshot
+        # The currently deployed snapshot is kept (and ages into "stale") if the upstream fetch fails.
+        # GITHUB_REPOSITORY is set for every event type, unlike github.event.repository on schedule runs.
+        run: |
+          export PREVIOUS_SNAPSHOT_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/alert-snapshot.json"
+          echo "Previous snapshot: $PREVIOUS_SNAPSHOT_URL"
+          npm run snapshot
       - run: npm run build
       - run: npm run verify:pages -- --require-snapshot
       - uses: actions/upload-pages-artifact@v4
