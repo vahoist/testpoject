@@ -6,47 +6,60 @@ A public Progressive Web App for viewing public regional air-alert status in Ukr
 
 > **Warning:** This app is informational only and is not a substitute for official alerts or emergency instructions. Public sources do not provide verified coordinates for individual air targets.
 
-![Deployment](https://github.com/vahoist/testpoject/actions/workflows/deploy.yml/badge.svg)
+[![Deploy](https://github.com/vahoist/testpoject/actions/workflows/deploy.yml/badge.svg)](https://github.com/vahoist/testpoject/actions/workflows/deploy.yml)
+[![CI](https://github.com/vahoist/testpoject/actions/workflows/ci.yml/badge.svg)](https://github.com/vahoist/testpoject/actions/workflows/ci.yml)
 
 ## Supported features
 
-- Responsive Leaflet/OpenStreetMap view centered on Ukraine
-- Manual point selection and clear/change controls
-- Place search through public Nominatim
-- Selected-point radius circle with persisted settings
-- Optional kilometer scale
-- Regional alert table and distance to administrative center references
-- Configurable refresh interval (10-300 seconds; default 15)
-- Manual refresh, stale/error/offline states, and PWA installation
+- Responsive Leaflet/OpenStreetMap view centred on Ukraine (table becomes a card list on phones)
+- Active alerts for oblasts, districts and communities, each with its source-provided alert type
+  (air raid, artillery, urban combat, …) and resolved to its oblast's administrative-centre reference marker
+- Manual point selection, place search (Nominatim), and clear/change controls
+- Geodesic selected-point radius circle with persisted settings; optional kilometre scale
+- Distances to region references, sortable by distance or type
+- Configurable refresh interval (1–15 minutes; default 5), manual refresh, automatic backoff after errors
+- Explicit live / stale / unavailable / offline states; last valid data kept and labelled when a refresh fails
+- Installable PWA with offline app shell
 
 ## Data source and limitation
 
 The primary adapter uses the public Siren wrapper for UkraineAlarm:
 
-- Service: https://siren.pp.ua/api/v3/alerts
-- Wrapper source: https://github.com/PaulAnnekov/uasiren
+- Alerts: https://siren.pp.ua/api/v3/alerts — region tree: https://siren.pp.ua/api/v3/regions
+- Wrapper source: https://github.com/PaulAnnekov/uasiren (documented limit: 50 requests/minute/IP)
 - Upstream API: https://api.ukrainealarm.com/swagger/index.html
-- Wrapper limit: 50 requests per minute from an IP
 
-The source provides regional alert status, not verified individual target coordinates, target identity, or target direction. The supplied browser capture shows the alert request failing, consistent with a CORS restriction; the UI explicitly reports source unavailability instead of fabricating data. The app therefore:
+The source provides **regional alert status**, not individual target coordinates, identity, or direction. The app therefore:
 
-- Does not draw target markers when coordinates are unavailable
-- Displays administrative region-reference markers only
-- Calls them `Air alert region`, never individual targets
-- Does not calculate or draw trajectories
-- Does not represent region-reference distances as target distances
-- Does not use unverified proxies or hidden API keys
+- Shows markers only at oblast administrative-centre *references*, labelled as such; regions sharing a
+  reference (e.g. Kyiv city and Kyiv oblast) share one marker
+- Never calculates trajectories or distance trends for references
+- Shows "Location unknown (no marker)" when a region cannot be resolved, instead of guessing
 
 See [DATA_SOURCES.md](DATA_SOURCES.md) for attribution and research details.
 
 ## Refresh behavior
 
-GitHub Actions fetches the public alert source about every 5 minutes and publishes a same-origin JSON snapshot with the site. The browser checks that snapshot every 5 minutes by default (configurable from 1 to 15 minutes) and pauses while hidden. The browser no longer calls the upstream API directly, avoiding its CORS restriction. Scheduled Actions can be delayed or skipped, so the UI reports snapshot timestamps and marks old data stale. An upstream fetch failure is published as unavailable rather than being presented as live.
+```
+GitHub Actions cron (≈5 min) ──► siren.pp.ua ──► alert-snapshot.json ──► GitHub Pages ──► browser polls (default 5 min)
+```
+
+- The browser cannot call Siren directly (no CORS headers), so a scheduled workflow publishes a same-origin snapshot.
+- Freshness is measured from when the snapshot was fetched (`fetchedAt`). Data older than 15 minutes is shown as
+  **stale**, never as live. A long-running alert (e.g. Crimea since 2022) is not stale if the snapshot is fresh.
+- If the upstream fetch fails, the previous valid records are republished with their original `fetchedAt` and the error,
+  so they age into "stale" instead of disappearing or looking live.
+- Polling pauses while the tab is hidden, never overlaps, retries with bounded backoff, and slows down after failures.
+- GitHub may delay or skip scheduled runs and disables schedules after 60 days of repository inactivity, so real latency is
+  roughly 5–20 minutes. True near-realtime needs a small always-on relay; see [RESEARCH_SOLUTION.md](RESEARCH_SOLUTION.md).
 
 ## Local development
 
+Requires Node.js 22+ (or Docker, see [CLAUDE.md](CLAUDE.md)).
+
 ```sh
-npm install
+npm ci
+npm run snapshot   # fetch a real snapshot into public/ (optional; otherwise the app shows "unavailable")
 npm run dev
 ```
 
@@ -54,45 +67,45 @@ npm run dev
 
 ```sh
 npm run lint
-npm run test
-npm run build
+npm test                 # unit tests (src/ and scripts/)
+npm run build            # type check + production build
+npm run verify:pages     # checks dist/ for base paths, CSP, PWA files
 npx playwright install --with-deps chromium
-npm run test:e2e
+npm run test:e2e         # desktop + mobile viewports
 ```
 
 ## Deployment
 
-The GitHub Actions workflow `.github/workflows/deploy.yml` validates pull requests and the `master` branch. It installs dependencies from `package-lock.json`, lint-checks and tests, builds the Vite app, and deploys `dist/` to GitHub Pages.
-
-In repository settings, enable **Pages → Build and deployment → GitHub Actions**. The production branch is `master`.
-
-The app is configured with the repository base path `/testpoject/`.
-
-The generated production output is also checked into `dist/`. After changing application files, run `npm run build` and commit the regenerated `dist/` output along with the source changes.
+- `.github/workflows/ci.yml` runs on every pull request: lint, unit tests, build, Pages output check, Playwright e2e.
+- `.github/workflows/deploy.yml` runs on pushes to `master`, on manual dispatch, and every 5 minutes: it fetches the
+  snapshot, builds, verifies, and deploys `dist/` to GitHub Pages. Concurrent deployments queue instead of cancelling.
+- Repository settings: **Pages → Build and deployment → Source: GitHub Actions**. Production branch: `master`.
+- The Vite base path is `/testpoject/`. `dist/` is a build output and is not committed.
+- Dependabot opens monthly update PRs for npm packages and GitHub Actions.
 
 ## PWA installation
 
-On supported browsers, use the browser menu and choose **Install app** or **Add to Home Screen**. Offline use shows an offline fallback and cached app assets; stale or unavailable live alert data is never presented as current.
+On supported browsers, use the browser menu and choose **Install app** or **Add to Home Screen**. Offline, the cached app
+shell loads and shows an "offline" status; stale or unavailable alert data is never presented as current.
 
 ## Privacy and security
 
-- No analytics or personal-data collection
-- No API keys are used or committed
-- Place searches are sent to public Nominatim/OpenStreetMap and should be considered subject to Nominatim usage terms
-- Map tiles are public OpenStreetMap tile requests
-- Alert status requests are sent to Siren
-- The app does not send selected coordinates to a source; they remain in the browser
+- No analytics or personal-data collection; no API keys are used or committed
+- Strict Content-Security-Policy in the production build (scripts from self only; network only to OSM tiles and Nominatim)
+- Place searches are sent to public Nominatim/OpenStreetMap and are subject to Nominatim usage terms
+- Map tiles are requested from OpenStreetMap
+- Alert data is fetched by GitHub Actions, not by your browser; selected coordinates never leave the browser
 
 ## Known limitations
 
-- Individual target coordinates, type, speed, heading, and live movement are unavailable from the selected source
-- Place search can fail independently and manual map selection remains available
-- Public wrapper availability and CORS behavior may limit browser access
-- Nominatim, Siren, and OSM usage policies and rate limits apply
+- Individual target coordinates, type, speed, heading, and live movement are unavailable from the source
+- Markers are oblast-centre references; a district alert far from the centre is still drawn at the centre
+- Update latency depends on GitHub Actions scheduling (see Refresh behavior)
+- Place search can fail independently; manual map selection remains available
 
 ## License
 
 Application code is licensed under the MIT License. Data and third-party assets retain their stated licenses:
 
-- OpenStreetMap tiles and derived region-reference data: ODbL/OpenStreetMap attribution
-- Siren wrapper and upstream service: follow the links and terms in `DATA_SOURCES.md`
+- OpenStreetMap tiles and reference coordinates: ODbL 1.0 / OpenStreetMap attribution
+- Siren wrapper and upstream service: see the links and terms in [DATA_SOURCES.md](DATA_SOURCES.md)

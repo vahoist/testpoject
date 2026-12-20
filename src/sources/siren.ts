@@ -1,131 +1,167 @@
 import type { SourceSnapshot, TargetObservation } from '../types'
+import { isObservationStale } from '../lib/freshness'
+import { RetryableError, withRetry } from '../lib/retry'
+import { unavailableSnapshot, type SourceAdapter } from './adapter'
+import { IGNORED_REGION_IDS, STATE_REFERENCES } from './regions'
 
-const SOURCE_URL = `${import.meta.env.BASE_URL}alert-snapshot.json`
-const UPSTREAM_URL = 'https://siren.pp.ua/api/v3/alerts'
-const SOURCE_NAME = 'Siren public Ukraine alarm wrapper'
-const FRESHNESS_MS = 15 * 60 * 1000
+const SNAPSHOT_URL = `${import.meta.env.BASE_URL}alert-snapshot.json`
+export const UPSTREAM_URL = 'https://siren.pp.ua/api/v3/alerts'
+export const SOURCE_NAME = 'Siren public Ukraine alarm wrapper'
+const REQUEST_TIMEOUT_MS = 12_000
 
-// Regional reference locations support alert-region display only. They are
-// administrative centres, not the locations of targets.
-const regionReferences: Record<string, [number, number]> = {
-  'Vinnytsia oblast': [49.2331, 28.4682],
-  'Volyn oblast': [50.7472, 25.3258],
-  'Dnipropetrovsk oblast': [48.4647, 35.0462],
-  'Donetsk oblast': [48.0159, 37.8028],
-  'Zhytomyr oblast': [50.2547, 28.6587],
-  'Zakarpattia oblast': [48.6208, 22.2879],
-  'Zaporizhzhia oblast': [47.8397, 35.1390],
-  'Ivano-Frankivsk oblast': [48.9226, 24.7111],
-  'Kyiv oblast': [50.4501, 30.5234],
-  'Kirovohrad oblast': [48.5079, 32.2623],
-  'Luhansk oblast': [48.5740, 39.3078],
-  'Lviv oblast': [49.8397, 24.0297],
-  'Mykolaiv oblast': [46.9750, 31.9946],
-  'Odesa oblast': [46.4825, 30.7233],
-  'Poltava oblast': [49.5883, 34.5514],
-  'Rivne oblast': [50.6199, 26.2517],
-  'Sumy oblast': [50.9077, 34.7981],
-  'Ternopil oblast': [49.5535, 25.5948],
-  'Kharkiv oblast': [49.9935, 36.2304],
-  'Kherson oblast': [46.6354, 32.6169],
-  'Khmelnytskyi oblast': [49.4229, 26.9871],
-  'Cherkasy oblast': [49.4444, 32.0598],
-  'Chernivtsi oblast': [48.2911, 25.9357],
-  'Chernihiv oblast': [51.4982, 31.2893],
-  'Kyiv': [50.4501, 30.5234],
-  'Crimea': [44.9521, 34.1024]
+const ALERT_TYPE_LABELS: Record<string, string> = {
+  AIR: 'Air raid alert',
+  ARTILLERY: 'Artillery shelling threat',
+  URBAN_FIGHTS: 'Urban combat threat',
+  CHEMICAL: 'Chemical threat',
+  NUCLEAR: 'Nuclear threat'
 }
 
-export function normalizeSirenRecords(records: unknown[], receivedAt: string): TargetObservation[] {
+export interface NormalizeOptions {
+  receivedAt: string
+  /** Maps any region ID (district/community) to its State-level (oblast) region ID. */
+  stateByRegionId?: Record<string, string>
+  now?: number
+}
+
+function validTimestamp(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? null : new Date(time).toISOString()
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+/** Normalizes Siren `/api/v3/alerts` records (one per region with active alerts). */
+export function normalizeSirenRecords(records: unknown[], options: NormalizeOptions): TargetObservation[] {
+  const now = options.now ?? Date.now()
+  const isStale = isObservationStale(options.receivedAt, now)
   const targets: TargetObservation[] = []
+  const seen = new Set<string>()
+
   for (const item of records) {
     if (!item || typeof item !== 'object') continue
     const record = item as Record<string, unknown>
-    const active = record.active ?? record.alert ?? record.isAlert
-    if (active === false || active === 0) continue
-    const name = pickString(record, ['regionName', 'region_name', 'name', 'name_en', 'title'])
-      ?? 'Unclassified region'
-    const englishName = pickString(record, ['name_en', 'regionNameEn', 'region_name_en']) ?? name
-    const id = pickString(record, ['regionId', 'region_id', 'id']) ?? `region:${englishName}`
-    const observedText = pickString(record, ['changed', 'startedAt', 'startDate', 'lastUpdate', 'createdAt'])
-    const observed = observedText ? new Date(observedText) : null
-    const observedAt = observed && !Number.isNaN(observed.getTime()) ? observed.toISOString() : null
-    const latitude = regionReferences[englishName]?.[0] ?? null
-    const longitude = regionReferences[englishName]?.[1] ?? null
+    const regionId = text(record.regionId) ?? (typeof record.regionId === 'number' ? String(record.regionId) : null)
+    if (!regionId || IGNORED_REGION_IDS.has(regionId) || seen.has(regionId)) continue
+
+    const alerts = Array.isArray(record.activeAlerts)
+      ? record.activeAlerts.filter((alert): alert is Record<string, unknown> => !!alert && typeof alert === 'object')
+      : []
+    if (alerts.length === 0) continue
+    seen.add(regionId)
+
+    const typeLabels = [...new Set(alerts.map(alert => {
+      const code = text(alert.type)
+      return code ? ALERT_TYPE_LABELS[code] ?? null : null
+    }))]
+    const knownLabels = typeLabels.filter((label): label is string => label !== null)
+    const type = knownLabels.length ? knownLabels.join(', ') : null
+
+    let observedAt: string | null = null
+    for (const value of [record.lastUpdate, ...alerts.map(alert => alert.lastUpdate)]) {
+      const timestamp = validTimestamp(value)
+      if (timestamp && (!observedAt || timestamp > observedAt)) observedAt = timestamp
+    }
+
+    const stateId = STATE_REFERENCES[regionId] ? regionId : options.stateByRegionId?.[regionId]
+    const reference = stateId ? STATE_REFERENCES[stateId] : undefined
+    const displayName = text(record.regionEngName)
+      ?? (STATE_REFERENCES[regionId]?.name)
+      ?? text(record.regionName)
+      ?? `Region ${regionId}`
+
     targets.push({
-      id,
-      type: 'Air alert region',
-      latitude,
-      longitude,
+      id: `siren:${regionId}`,
+      type,
+      latitude: reference?.latitude ?? null,
+      longitude: reference?.longitude ?? null,
       observedAt,
-      receivedAt,
+      receivedAt: options.receivedAt,
       source: SOURCE_NAME,
       sourceUrl: UPSTREAM_URL,
       confidence: null,
-      isStale: observedAt !== null && Date.now() - new Date(observedAt).getTime() > FRESHNESS_MS,
-      displayName: name,
-      locationKind: latitude !== null ? 'alert-region-reference' : 'unknown'
+      isStale,
+      displayName,
+      referenceName: reference ? `${reference.center} (${reference.name} centre)` : null,
+      locationKind: reference ? 'alert-region-reference' : 'unknown'
     })
   }
   return targets
 }
 
-function pickString(record: Record<string, unknown>, keys: string[]): string | null {
-  for (const key of keys) {
-    const value = record[key]
-    if (typeof value === 'string' && value.trim()) return value.trim()
+/** Validates the same-origin snapshot written by scripts/fetch-alert-snapshot.mjs. */
+export function parseSnapshot(json: unknown, now = Date.now()): SourceSnapshot {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    return unavailableSnapshot('Unexpected alert snapshot format')
   }
-  return null
+  const snapshot = json as Record<string, unknown>
+  const error = text(snapshot.error)
+  const fetchedAt = validTimestamp(snapshot.fetchedAt)
+  const lastAttemptAt = validTimestamp(snapshot.lastAttemptAt) ?? fetchedAt
+  const stateByRegionId = snapshot.stateByRegionId && typeof snapshot.stateByRegionId === 'object'
+    ? snapshot.stateByRegionId as Record<string, string>
+    : undefined
+
+  if (!fetchedAt || !Array.isArray(snapshot.records)) {
+    return {
+      ...unavailableSnapshot(error ? `Upstream source unavailable: ${error}` : 'Snapshot has no valid source data'),
+      lastAttemptAt
+    }
+  }
+
+  const targets = normalizeSirenRecords(snapshot.records, { receivedAt: fetchedAt, stateByRegionId, now })
+  let sourceObservedAt: string | null = null
+  for (const target of targets) {
+    if (target.observedAt && (!sourceObservedAt || target.observedAt > sourceObservedAt)) {
+      sourceObservedAt = target.observedAt
+    }
+  }
+
+  return {
+    targets,
+    sourceStatus: isObservationStale(fetchedAt, now) ? 'stale' : 'live',
+    sourceError: error ? `Latest upstream fetch failed: ${error}` : null,
+    sourceObservedAt,
+    receivedAt: fetchedAt,
+    lastAttemptAt
+  }
 }
 
-export async function fetchSirenSnapshot(signal: AbortSignal): Promise<SourceSnapshot> {
-  const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), 12_000)
-  const combined = AbortSignal.any([signal, controller.signal])
-  try {
-    const response = await fetch(`${SOURCE_URL}?_=${Date.now()}`, {
-      signal: combined,
-      cache: 'no-store',
-      headers: { Accept: 'application/json' }
-    })
-    if (!response.ok) throw new Error(`Alert snapshot returned HTTP ${response.status}`)
-    const json: unknown = await response.json()
-    if (!json || typeof json !== 'object') throw new Error('Unexpected alert snapshot')
-    const snapshot = json as { fetchedAt?: unknown; records?: unknown; error?: unknown }
-    if (typeof snapshot.error === 'string' && snapshot.error) throw new Error(`Upstream source unavailable: ${snapshot.error}`)
-    const records = snapshot.records
-    const receivedAt = typeof snapshot.fetchedAt === 'string' ? snapshot.fetchedAt : ''
-    if (!receivedAt || Number.isNaN(new Date(receivedAt).getTime())) throw new Error('Snapshot has no valid fetch timestamp')
-    if (!Array.isArray(records)) throw new Error('Unexpected source response: expected an alert list')
+async function fetchSnapshotJson(signal: AbortSignal): Promise<unknown> {
+  const response = await fetch(`${SNAPSHOT_URL}?_=${Date.now()}`, {
+    signal,
+    cache: 'no-store',
+    headers: { Accept: 'application/json' }
+  })
+  if (response.status >= 500) throw new RetryableError(`Alert snapshot returned HTTP ${response.status}`)
+  if (!response.ok) throw new Error(`Alert snapshot returned HTTP ${response.status}`)
+  return response.json()
+}
 
-    const targets = normalizeSirenRecords(records, receivedAt)
-    let newest: Date | null = null
-    for (const target of targets) {
-      if (!target.observedAt) continue
-      const observed = new Date(target.observedAt)
-      if (!Number.isNaN(observed.getTime()) && (!newest || observed > newest)) newest = observed
+export const sirenAdapter: SourceAdapter = {
+  id: 'siren',
+  name: SOURCE_NAME,
+  url: UPSTREAM_URL,
+  minRefreshSeconds: 60,
+  async fetchSnapshot(signal) {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    const combined = AbortSignal.any([signal, timeout])
+    try {
+      const json = await withRetry(() => fetchSnapshotJson(combined), { retries: 2, baseDelayMs: 1_000, signal: combined })
+      return parseSnapshot(json)
+    } catch (error) {
+      if (signal.aborted) throw error
+      const message = timeout.aborted
+        ? 'The alert snapshot request timed out.'
+        : error instanceof TypeError
+          ? 'Network request for the alert snapshot failed. You may be offline.'
+          : error instanceof SyntaxError
+            ? 'The alert snapshot is not valid JSON.'
+            : error instanceof Error ? error.message : 'Source request failed'
+      return unavailableSnapshot(message)
     }
-
-    const sourceObservedAt = newest?.toISOString() ?? null
-    const sourceStatus = Date.now() - new Date(receivedAt).getTime() > FRESHNESS_MS ||
-      (targets.length > 0 && targets.every(target => target.isStale))
-      ? 'stale'
-      : 'live'
-    return { targets, sourceStatus, sourceError: null, sourceObservedAt, receivedAt }
-  } catch (error) {
-    const message = error instanceof TypeError
-      ? 'Browser access to the public alert API failed. This may be a network or cross-origin (CORS) restriction.'
-      : error instanceof DOMException && error.name === 'AbortError'
-        ? 'The public alert API request timed out.'
-        : error instanceof Error ? error.message : 'Source request failed'
-    return {
-      targets: [],
-      sourceStatus: 'unavailable',
-      sourceError: message,
-      receivedAt: null,
-      sourceObservedAt: null
-    }
-  } finally {
-    window.clearTimeout(timeout)
   }
 }
