@@ -22,7 +22,8 @@ A public Progressive Web App showing approximate air objects (drones, missiles, 
 - **Regional alerts** as coloured oblast shapes: whole oblast vs part of it (district/community alerts), other alert
   types (artillery, urban combat, …) dashed; the "Alerts: N oblasts" chip opens an accessible list
 - Manual point selection, place search (Nominatim), and clear/change controls
-- Geodesic selected-point radius circle with persisted settings; optional kilometre scale
+- Geodesic selected-point radius circle (10–1000 km): toggle it and type the radius right in the point chip on the
+  map; persisted; optional kilometre scale
 - Sorting by distance to the selected point or by type
 - Refresh: air objects every 15 s (10–300 s), regional alerts every 5 min (1–15 min); manual refresh; backoff after errors
 - Status card: last refresh of each source (ticking), and the deploy time and commit

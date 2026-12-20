@@ -15,6 +15,7 @@ import { TargetsPanel } from './components/TargetsPanel'
 import { StatusCard } from './components/StatusCard'
 import { Legend } from './components/Legend'
 import { AlertsChip } from './components/AlertsChip'
+import { PointChip } from './components/PointChip'
 import { CATEGORY_NAMES } from './components/symbols'
 import { AIR_REFRESH_LIMITS, RADIUS_LIMITS, REFRESH_LIMITS, TRAJECTORY_LIMITS } from './config'
 
@@ -168,10 +169,8 @@ function App() {
         </div>
 
         {selectedPoint && (
-          <div className="overlay point-chip">
-            <span>Point {selectedPoint.latitude.toFixed(3)}, {selectedPoint.longitude.toFixed(3)}{radiusEnabled ? ` · ${radiusKm} km` : ''}</span>
-            <button type="button" className="icon-button" onClick={clearPoint} aria-label="Clear selected point">✕</button>
-          </div>
+          <PointChip point={selectedPoint} radiusEnabled={radiusEnabled} setRadiusEnabled={setRadiusEnabled}
+            radiusKm={radiusKm} setRadiusKm={setRadiusKm} onClear={clearPoint} />
         )}
 
         <div className="overlay targets-overlay">

@@ -228,11 +228,40 @@ test('supports manual point selection, distances, and clearing', async ({ page }
   await expect(page.locator('.air-icon')).toHaveCount(1)
   await clickMapCentre(page)
   await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeVisible()
-  await expect(page.getByText(/^Point \d+\.\d{3}, \d+\.\d{3}/)).toBeVisible()
+  await expect(page.getByText(/^Point \d+\.\d{3}, \d+\.\d{3}/)).toBeAttached()
   await expect(page.getByRole('cell', { name: /^\d+\.\d km$/ }).first()).toBeVisible()
   await expect(page.locator('path.radius-circle')).toHaveCount(1)
   await page.getByRole('button', { name: 'Clear selected point' }).click()
   await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeHidden()
+})
+
+test('sets the radius of the circle from the selected-point chip', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject()]))
+  await page.goto('./')
+  await clickMapCentre(page)
+  const radius = page.getByRole('spinbutton', { name: /Radius in km/ })
+  const circle = page.locator('path.radius-circle')
+  await expect(radius).toHaveValue('100')
+  const before = (await circle.boundingBox())!.width
+
+  await radius.fill('200')
+  await expect.poll(async () => (await circle.boundingBox())!.width).toBeGreaterThan(before * 1.8)
+
+  // Out-of-range input is clamped to the limit when the field loses focus.
+  await radius.fill('5000')
+  await radius.blur()
+  await expect(radius).toHaveValue('1000')
+
+  // The radius persists across reloads.
+  await page.reload()
+  await clickMapCentre(page)
+  await expect(page.getByRole('spinbutton', { name: /Radius in km/ })).toHaveValue('1000')
+
+  // Turning the radius off removes the circle and disables the field.
+  await page.getByRole('checkbox', { name: 'Radius', exact: true }).uncheck()
+  await expect(circle).toHaveCount(0)
+  await expect(page.getByRole('spinbutton', { name: /Radius in km/ })).toBeDisabled()
 })
 
 test('shows an explicit regional source failure without fabricated observations', async ({ page }) => {

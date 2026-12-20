@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-20 (UI redesign steps B–D: map-first layout, oblast polygons, shaped icons, status card)._
+_Last updated: 2026-12-20 (radius control in the selected-point chip, after UI redesign steps B–D)._
 
 ## 1. What the app is
 
@@ -47,6 +47,7 @@ src/
              trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
   components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
+             PointChip (selected point: radius on/off + km field, clear)
              Legend · AirIcon · PlaceSearch (Nominatim + Refresh) · symbols (SVG icon set, tones) · format
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
   config.ts  all user-facing limits/defaults
