@@ -58,14 +58,16 @@ main { max-width: 1600px; margin: 0 auto; padding: 16px; }
 .table-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
 .table-heading h2 { margin: 0 0 4px; }
 .table-heading p { margin: 0; color: #506176; }
-.table-heading label { display: grid; gap: 4px; min-width: 190px; font-weight: 700; }
+.table-heading label { display: grid; gap: 4px; flex: 0 1 auto; max-width: 100%; font-weight: 700; }
+.table-heading select { max-width: 100%; }
 .table-heading select { min-height: 44px; border: 1px solid #8fa1b3; border-radius: 5px; background: #fff; }
 .loading, .empty-state { color: #506176; padding: 12px; }
 .stale-warning { background: #fff3cd; border-left: 4px solid #a66f00; padding: 10px; }
 .source-warning { background: #fee4e2; border-left: 4px solid #b42318; padding: 10px; }
 .table-scroll { overflow-x: auto; margin-top: 10px; }
 table { width: 100%; border-collapse: collapse; }
-th, td { border-bottom: 1px solid #dfe6ec; padding: 10px 8px; text-align: left; white-space: nowrap; }
+th, td { border-bottom: 1px solid #dfe6ec; padding: 10px 8px; text-align: left; vertical-align: top; }
+th, td.nowrap { white-space: nowrap; }
 th { background: #f4f7fa; }
 tr.decreased td:last-child { color: #9f1d14; font-weight: 800; background: #fff0ee; }
 tr.increased td:last-child { color: #176b34; font-weight: 800; background: #edf7ef; }
@@ -95,4 +97,21 @@ footer { color: #526170; font-size: 0.85rem; padding: 8px 4px 16px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+.popup-entry { margin: 0 0 8px; }
+.popup-entry:last-child { margin-bottom: 0; }
+.search-note, .table-source, .selected-point { font-size: 0.85rem; color: #46525e; margin: 6px 0 0; }
+.selected-point { font-weight: 600; color: #17212b; }
+
+/* Narrow screens: render table rows as cards so no information is hidden off-screen. */
+@media (max-width: 620px) {
+  .table-scroll { overflow-x: visible; }
+  table, tbody, tr, td { display: block; width: 100%; box-sizing: border-box; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  tr { border: 1px solid #dfe6ec; border-radius: 8px; margin-bottom: 10px; padding: 4px 0; background: #fff; }
+  td { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 8px; border-bottom: 0; padding: 5px 10px; white-space: normal; }
+  td.nowrap { white-space: normal; }
+  /* Visible label only; "/ \"\"" hides it from assistive tech, which already announces the column header. */
+  td::before { content: attr(data-label); content: attr(data-label) / ""; font-weight: 700; color: #46525e; }
 }

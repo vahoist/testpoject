@@ -12,7 +12,11 @@ The wrapper is a public HTTP adapter around an official/established alert API. I
 
 The source does **not** provide individual target coordinates, target types, speed, heading, or stable target identity. The app intentionally omits target markers. Regional alert status is shown instead.
 
-The browser cannot request this endpoint directly because the service does not return an `Access-Control-Allow-Origin` header for the Pages origin. GitHub Actions fetches it on a five-minute schedule and publishes a same-origin static JSON snapshot with the site. This avoids browser CORS and requires no API key. Scheduled workflows may be delayed or skipped; the app exposes the snapshot timestamp and marks it stale after 15 minutes. A failed fetch publishes an unavailable snapshot rather than fabricated data.
+The browser cannot request this endpoint directly because the service does not return an `Access-Control-Allow-Origin` header for the Pages origin (verified 2026-12-20). GitHub Actions fetches `/api/v3/alerts` and `/api/v3/regions` on a five-minute schedule and publishes a same-origin static JSON snapshot (schema version 2: `fetchedAt`, `lastAttemptAt`, `error`, raw `records`, and a minimal `stateByRegionId` map) with the site. This avoids browser CORS and requires no API key. Scheduled workflows may be delayed or skipped; the app shows the fetch timestamp and marks data stale 15 minutes after `fetchedAt`. If a fetch fails, the previously published valid records are kept with their original `fetchedAt` and the error is published alongside them; with no previous valid data, an explicit unavailable snapshot is published. Nothing is fabricated.
+
+### Response schema (verified against live data, 2026-12-20)
+
+Each alert record has `regionId`, `regionType` (`State` / `District` / `Community`), `regionName` (Ukrainian), `regionEngName` (may be empty), `lastUpdate`, and `activeAlerts[]` with `type` (`AIR`, `ARTILLERY`, `URBAN_FIGHTS`, …). `lastUpdate` is the time of the last status change, not a freshness indicator: some alerts have been active since 2022. The `/regions` tree maps every district and community to its State-level region; region ID `0` is a test region and is ignored.
 
 ## Other requested APIs
 
@@ -24,7 +28,7 @@ No verified no-registration, browser-readable source providing individual air-ta
 
 ## Regional reference locations
 
-Administrative center coordinates are used only as map references for active regions. They are not target locations.
+Administrative-centre coordinates (keyed by UkraineAlarm State-level region ID in `src/sources/regions.ts`) are used only as map references for active regions. Districts and communities are drawn at their oblast centre via the `/regions` tree. They are not target locations.
 
 - Administrative register: Ukrainian KATOTTG, published by the Ministry for Communities and Territories Development
 - Register/geometry project: https://github.com/alexbabintsev/ua-geo
