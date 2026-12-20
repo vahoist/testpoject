@@ -1,6 +1,7 @@
 import type { SourceSnapshot, TargetObservation } from '../types'
 import { isObservationStale } from '../lib/freshness'
 import { RetryableError, withRetry } from '../lib/retry'
+import { anySignal, timeoutSignal } from '../lib/signals'
 import { unavailableSnapshot, type SourceAdapter } from './adapter'
 import { IGNORED_REGION_IDS, STATE_REFERENCES } from './regions'
 
@@ -147,8 +148,8 @@ export const sirenAdapter: SourceAdapter = {
   url: UPSTREAM_URL,
   minRefreshSeconds: 60,
   async fetchSnapshot(signal) {
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-    const combined = AbortSignal.any([signal, timeout])
+    const timeout = timeoutSignal(REQUEST_TIMEOUT_MS)
+    const combined = anySignal([signal, timeout])
     try {
       const json = await withRetry(() => fetchSnapshotJson(combined), { retries: 2, baseDelayMs: 1_000, signal: combined })
       return parseSnapshot(json)

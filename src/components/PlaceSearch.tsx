@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { Point } from '../lib/geodesic'
+import { anySignal, timeoutSignal } from '../lib/signals'
 
 interface Props {
   onSelect: (point: Point, label: string) => void
@@ -26,7 +27,7 @@ export function PlaceSearch({ onSelect }: Props) {
       url.searchParams.set('countrycodes', 'ua')
       const response = await fetch(url, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
+        signal: anySignal([controller.signal, timeoutSignal(10_000)])
       })
       if (!response.ok) throw new Error(`search returned HTTP ${response.status}`)
       const results: unknown = await response.json()

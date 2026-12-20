@@ -6,6 +6,7 @@ import { haversineKm } from './distance'
 import { groupByLocation } from './grouping'
 import { sortRows, type DistanceRow } from '../hooks/useDistanceRows'
 import { readStoredNumber } from '../hooks/usePersistentState'
+import { fallbackAnySignal, fallbackTimeoutSignal } from './signals'
 import type { SourceSnapshot, TargetObservation } from '../types'
 
 function target(overrides: Partial<TargetObservation>): TargetObservation {
@@ -124,5 +125,37 @@ describe('persisted settings', () => {
     expect(readStoredNumber('abc', 300, 60, 900)).toBe(300)
     expect(readStoredNumber('5', 300, 60, 900)).toBe(300)
     expect(readStoredNumber('120', 300, 60, 900)).toBe(120)
+  })
+})
+
+describe('abort signal fallbacks (older browsers)', () => {
+  it('fallbackAnySignal aborts when any input aborts, keeping the reason', () => {
+    const a = new AbortController()
+    const b = new AbortController()
+    const combined = fallbackAnySignal([a.signal, b.signal])
+    expect(combined.aborted).toBe(false)
+    b.abort('stop')
+    expect(combined.aborted).toBe(true)
+    expect(combined.reason).toBe('stop')
+  })
+
+  it('fallbackAnySignal is aborted immediately if an input already is', () => {
+    const a = new AbortController()
+    a.abort('early')
+    expect(fallbackAnySignal([a.signal]).reason).toBe('early')
+  })
+
+  it('fallbackTimeoutSignal aborts with a TimeoutError', () => {
+    vi.useFakeTimers()
+    try {
+      const signal = fallbackTimeoutSignal(1000)
+      vi.advanceTimersByTime(999)
+      expect(signal.aborted).toBe(false)
+      vi.advanceTimersByTime(1)
+      expect(signal.aborted).toBe(true)
+      expect((signal.reason as DOMException).name).toBe('TimeoutError')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
