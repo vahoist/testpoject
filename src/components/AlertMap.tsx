@@ -1,13 +1,25 @@
-import { useMemo } from 'react'
-import { MapContainer, Marker, Polygon, Polyline, Popup, ScaleControl, TileLayer, useMapEvents } from 'react-leaflet'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { MapContainer, Marker, Polygon, Polyline, Popup, ScaleControl, TileLayer, Tooltip, ZoomControl, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import type { TargetObservation } from '../types'
+import type { OblastAlert } from '../lib/regionAlerts'
 import { geodesicCircle, type Point } from '../lib/geodesic'
-import { groupByLocation } from '../lib/grouping'
 import { trajectoryLine } from '../lib/trajectory'
 import { minutesAgo } from '../lib/freshness'
 import { formatTime } from './format'
-import { airAppearance, type AirAppearance, type AirTone } from './symbols'
+import { airAppearance, airIconSvg, TONE_COLOURS, type AirAppearance } from './symbols'
+
+export interface MapLayers {
+  air: boolean
+  trails: boolean
+  trajectories: boolean
+  regions: boolean
+}
+
+export interface FocusRequest {
+  id: string
+  seq: number
+}
 
 const selectedIcon = L.divIcon({
   className: 'selected-point-icon',
@@ -16,33 +28,52 @@ const selectedIcon = L.divIcon({
   iconAnchor: [9, 9]
 })
 
-const regionIcon = L.divIcon({
-  className: 'target-icon',
-  html: '<span aria-hidden="true">⚠</span>',
-  iconSize: [34, 34],
-  iconAnchor: [17, 17]
-})
-
-// Icon HTML contains only fixed glyphs from symbols.ts, never source text.
+// Marker HTML is built only from fixed SVG strings and validated numbers (symbols.ts), never source text.
+// Icons are cached so that re-renders reuse the same object and Leaflet does not replace the marker DOM.
 const airIcons = new Map<string, L.DivIcon>()
-function airIcon({ tone, glyph }: AirAppearance): L.DivIcon {
-  const key = `${tone}|${glyph}`
+function airIcon(appearance: AirAppearance, amount: number, highlighted: boolean): L.DivIcon {
+  const key = `${appearance.tone}|${appearance.shape}|${appearance.status}|${appearance.rotation}|${amount}|${highlighted}`
   let icon = airIcons.get(key)
   if (!icon) {
     icon = L.divIcon({
-      className: `air-icon tone-${tone}`,
-      html: `<span aria-hidden="true">${glyph}</span>`,
-      iconSize: [28, 28],
-      iconAnchor: [14, 14]
+      className: `air-icon tone-${appearance.tone}${highlighted ? ' hl' : ''}`,
+      html: `<div class="air-marker">${airIconSvg(appearance, 34)}${amount > 1 ? `<b class="amount">×${amount}</b>` : ''}</div>`,
+      iconSize: [34, 34],
+      iconAnchor: [17, 17]
     })
     airIcons.set(key, icon)
   }
   return icon
 }
 
-/** Trail colours match the icon tone (CSS cannot style Leaflet paths through pathOptions). */
-const TRAIL_COLOURS: Record<AirTone, string> = {
-  fresh: '#d92d20', recent: '#f79009', old: '#b7954a', eliminated: '#98a2b3', lost: '#98a2b3', hit_target: '#475467'
+type Ring = [number, number][]
+type Shape = Ring[][]
+
+interface OblastFeature {
+  properties: { stateId: string | null; name: string }
+  geometry: { type: 'Polygon'; coordinates: number[][][] } | { type: 'MultiPolygon'; coordinates: number[][][][] }
+}
+
+/** Loads the committed oblast shapes lazily (separate chunk) and indexes them by Siren State ID. */
+function useOblastShapes(): Map<string, Shape> | null {
+  const [shapes, setShapes] = useState<Map<string, Shape> | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    void import('../data/oblasts.geo.json').then(module => {
+      if (cancelled) return
+      const index = new Map<string, Shape>()
+      const toRing = (ring: number[][]): Ring => ring.map(([lon, lat]) => [lat, lon])
+      for (const feature of (module.default as unknown as { features: OblastFeature[] }).features) {
+        const { stateId } = feature.properties
+        if (!stateId) continue
+        const polygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates
+        index.set(stateId, polygons.map(polygon => polygon.map(toRing)))
+      }
+      setShapes(index)
+    })
+    return () => { cancelled = true }
+  }, [])
+  return shapes
 }
 
 function MapClickHandler({ onSelect }: { onSelect: (point: Point) => void }) {
@@ -54,8 +85,31 @@ function MapClickHandler({ onSelect }: { onSelect: (point: Point) => void }) {
   return null
 }
 
+/** Flies to an object when a list row asks for it (each request has a new sequence number). */
+function FocusTarget({ focus, objects }: { focus: FocusRequest | null; objects: TargetObservation[] }) {
+  const map = useMap()
+  const objectsRef = useRef(objects)
+  useEffect(() => { objectsRef.current = objects }, [objects])
+  useEffect(() => {
+    if (!focus) return
+    const target = objectsRef.current.find(object => object.id === focus.id)
+    if (target?.latitude == null || target.longitude == null) return
+    map.flyTo([target.latitude, target.longitude], Math.max(map.getZoom(), 8), { duration: 0.6 })
+  }, [focus, map])
+  return null
+}
+
+/** Whole Ukraine fits at zoom 6 on desktop; narrow screens start one level further out. */
+const INITIAL_ZOOM = typeof window !== 'undefined' && window.innerWidth < 760 ? 5 : 6
+
+const REGION_STYLE = {
+  whole: { color: '#c01048', fillColor: '#c01048', fillOpacity: 0.28, weight: 1.5 },
+  part: { color: '#e8590c', fillColor: '#f38744', fillOpacity: 0.22, weight: 1.5, dashArray: '5 4' }
+}
+
 interface Props {
-  regions: TargetObservation[]
+  oblastAlerts: OblastAlert[]
+  regionsStale: boolean
   airObjects: TargetObservation[]
   selectedPoint: Point | null
   onSelect: (point: Point) => void
@@ -63,10 +117,15 @@ interface Props {
   radiusKm: number
   scaleEnabled: boolean
   trajectoryKm: number
+  layers: MapLayers
+  highlightId: string | null
+  onHighlight: (id: string | null) => void
+  focus: FocusRequest | null
 }
 
-export function AlertMap({ regions, airObjects, selectedPoint, onSelect, radiusEnabled, radiusKm, scaleEnabled, trajectoryKm }: Props) {
-  const groups = useMemo(() => groupByLocation(regions), [regions])
+export function AlertMap(props: Props) {
+  const { oblastAlerts, regionsStale, airObjects, selectedPoint, onSelect, radiusEnabled, radiusKm, scaleEnabled, trajectoryKm, layers, highlightId, onHighlight, focus } = props
+  const shapes = useOblastShapes()
   const circle = useMemo(
     () => selectedPoint && radiusEnabled ? geodesicCircle(selectedPoint, radiusKm) : null,
     [selectedPoint, radiusEnabled, radiusKm]
@@ -92,44 +151,61 @@ export function AlertMap({ regions, airObjects, selectedPoint, onSelect, radiusE
   }, [airObjects, trajectoryKm])
 
   return (
-    <MapContainer center={[49.0, 31.5]} zoom={6} minZoom={5} maxZoom={18} scrollWheelZoom aria-label="Map of Ukraine">
+    <MapContainer center={[48.6, 31.5]} zoom={INITIAL_ZOOM} minZoom={5} maxZoom={18} scrollWheelZoom zoomControl={false} aria-label="Map of Ukraine">
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <ZoomControl position="topleft" />
       {scaleEnabled && <ScaleControl imperial={false} position="bottomleft" />}
       <MapClickHandler onSelect={onSelect} />
-      {groups.map(group => {
-        const label = `Air alert region reference: ${group.targets.map(target => target.displayName).join('; ')}`
+      <FocusTarget focus={focus} objects={airObjects} />
+
+      {layers.regions && shapes && oblastAlerts.map(alert => {
+        const positions = shapes.get(alert.stateId)
+        if (!positions) return null
         return (
-          <Marker key={group.key} position={[group.latitude, group.longitude]} icon={regionIcon} title={label} alt={label} opacity={0.75}>
-            <Popup>
-              {group.targets.map(target => (
-                <p key={target.id} className="popup-entry">
-                  <strong>{target.displayName}</strong><br />
-                  Type: {target.type ?? 'Unclassified'}<br />
-                  Marker: {target.referenceName} — reference only, not a target position<br />
-                  Source: {target.source}
-                </p>
+          // key includes the style inputs: className is creation-time only in react-leaflet.
+          <Polygon key={`${alert.stateId}-${alert.level}-${alert.air}-${regionsStale}`} positions={positions}
+            className={`region-area region-${alert.level}${regionsStale ? ' region-stale' : ''}`}
+            pathOptions={{
+              ...REGION_STYLE[alert.level],
+              ...(regionsStale ? { color: '#667085', fillColor: '#98a2b3' } : {}),
+              ...(alert.air ? {} : { dashArray: '2 5', fillOpacity: 0.12 })
+            }}>
+            <Tooltip sticky>
+              <strong>{alert.name}</strong>{regionsStale ? ' — STALE data' : ''}<br />
+              {alert.level === 'whole' ? 'Alert in the whole oblast' : 'Alert in part of the oblast'}
+              {alert.alerts.map(entry => (
+                <span key={entry.id}><br />• {entry.displayName}: {entry.type ?? 'Unclassified alert'}</span>
               ))}
-            </Popup>
-          </Marker>
+              <br />Last status change: {formatTime(alert.lastChange)}
+            </Tooltip>
+          </Polygon>
         )
       })}
-      {placed.map(({ object, appearance, trail }) => trail && (
+
+      {layers.air && layers.trails && placed.map(({ object, appearance, trail }) => trail && (
         // className must be a creation-time prop: react-leaflet applies pathOptions via setStyle(), which ignores it.
         <Polyline key={`${object.id}-trail`} positions={trail} interactive={false} className="trail-line"
-          pathOptions={{ color: TRAIL_COLOURS[appearance.tone], weight: 2, opacity: 0.5, dashArray: '6 5' }} />
+          pathOptions={{ color: appearance.status === 'lost' ? '#98a2b3' : TONE_COLOURS[appearance.tone].fill, weight: 2, opacity: 0.55, dashArray: '6 5' }} />
       ))}
-      {placed.map(({ object, appearance, trajectory }) => trajectory && (
+      {layers.air && layers.trajectories && placed.map(({ object, appearance, trajectory }) => trajectory && (
         <Polyline key={`${object.id}-trajectory`} positions={trajectory} interactive={false} className="trajectory-line"
-          pathOptions={{ color: '#7a1f1f', weight: 2, opacity: appearance.tone === 'old' ? 0.35 : 0.8, dashArray: '4 6' }} />
+          pathOptions={{ color: '#7a1f1f', weight: 2, opacity: appearance.tone === 'old' ? 0.35 : 0.8, dashArray: '2 5' }} />
       ))}
-      {placed.map(({ object, appearance }) => {
+      {layers.air && placed.map(({ object, appearance }) => {
         const label = `${object.type ?? 'Unclassified air object'} (${appearance.statusLabel.toLowerCase()}, ${minutesAgo(object.observedAt)}): ${object.displayName}`
+        const highlighted = highlightId === object.id
         return (
-          <Marker key={object.id} position={[object.latitude!, object.longitude!]} icon={airIcon(appearance)}
-            title={label} alt={label} zIndexOffset={appearance.status === 'active' ? 500 : 400}>
+          <Marker key={object.id} position={[object.latitude!, object.longitude!]}
+            icon={airIcon(appearance, object.amount ?? 1, highlighted)}
+            title={label} alt={label} zIndexOffset={highlighted ? 900 : appearance.status === 'active' ? 500 : 400}
+            eventHandlers={{
+              mouseover: () => onHighlight(object.id),
+              mouseout: () => onHighlight(null),
+              click: () => onHighlight(object.id)
+            }}>
             <Popup>
               <p className="popup-entry">
                 <strong>{object.type ?? 'Unclassified air object'}</strong>{object.amount && object.amount > 1 ? ` × ${object.amount}` : ''}<br />
@@ -151,9 +227,8 @@ export function AlertMap({ regions, airObjects, selectedPoint, onSelect, radiusE
         </Marker>
       )}
       {circle && (
-        <Polygon positions={circle} pathOptions={{ color: '#1565c0', fillColor: '#64b5f6', fillOpacity: 0.12, weight: 3, dashArray: '6 4' }}>
-          <Popup>{radiusKm} km radius around the selected point</Popup>
-        </Polygon>
+        <Polygon positions={circle} interactive={false} className="radius-circle"
+          pathOptions={{ color: '#1565c0', fillColor: '#64b5f6', fillOpacity: 0.1, weight: 2, dashArray: '6 4' }} />
       )}
     </MapContainer>
   )

@@ -1,7 +1,7 @@
 # UI design: next update
 
-Status: **approved design** (owner, 2026-12-20). **Step A (data) is implemented**; steps B–D are not yet. The implementation follows the
-roadmap in §10, one PR per step.
+Status: **approved design** (owner, 2026-12-20), **implemented** (steps A–D, 2026-12-20). The mockup remains the
+reference for the intended look.
 
 - Interactive mockup: [ui-mockup.html](ui-mockup.html). Open it in a browser; it works offline and makes no requests.
   Use **Desktop / Mobile** at the top. Hover a target row to highlight its marker; toggle layers; tap the sheet handle.
@@ -136,7 +136,8 @@ These are shown for 60 minutes after `last_seen`. The "Shot down / lost" layer c
 - **Tooltip:** oblast name, alert type(s) and the "since" time.
 - **Region colours** are deliberately different from the air-object colours (pink-red and peach, translucent, no
   icons).
-- **Geometry:** geoBoundaries UKR ADM1 (includes Crimea and Sevastopol; **confirm its licence and attribution before use**).
+- **Geometry:** geoBoundaries UKR ADM1 gbOpen (derived from OpenStreetMap, **ODbL 1.0**; includes Crimea and Sevastopol,
+  Sevastopol has no Siren region and is never coloured).
   - A one-off script `scripts/build-oblast-geojson.mjs` simplifies it into a committed `src/data/oblasts.geo.json`
     (≤ 100 KB), keyed by UkraineAlarm State ID.
   - Attribution goes in the footer.

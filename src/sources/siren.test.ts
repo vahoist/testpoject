@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeSirenRecords, parseSnapshot } from './siren'
+import { normalizeSirenRecords, parseSnapshot, regionArea } from './siren'
 
 // Shapes copied from the live https://siren.pp.ua/api/v3/alerts response (2026-12-20).
 const lviv = {
@@ -115,5 +115,16 @@ describe('snapshot parsing', () => {
   it('rejects malformed snapshots', () => {
     expect(parseSnapshot([lviv], now).sourceStatus).toBe('unavailable')
     expect(parseSnapshot({ fetchedAt: 'not a date', records: [] }, now).sourceStatus).toBe('unavailable')
+  })
+})
+
+describe('regional alert area (oblast shape colouring)', () => {
+  it('colours the whole oblast for oblast-level alerts and part of it otherwise', () => {
+    expect(regionArea('22')).toEqual({ regionStateId: '22', regionLevel: 'whole' })
+    expect(regionArea('31')).toEqual({ regionStateId: '31', regionLevel: 'whole' })
+    expect(regionArea('1313', { 1313: '22' })).toEqual({ regionStateId: '22', regionLevel: 'part' })
+    // Siren lists city communities as "State"; they are inside an oblast.
+    expect(regionArea('1293')).toEqual({ regionStateId: '22', regionLevel: 'part' })
+    expect(regionArea('424242')).toEqual({ regionStateId: null, regionLevel: 'part' })
   })
 })

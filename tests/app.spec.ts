@@ -50,30 +50,55 @@ async function serveMapa(page: Page, body: unknown, status = 200) {
   }))
 }
 
+/** Status text is in the status card (desktop) or the one-line status (mobile); match whichever is visible. */
+function visibleText(page: Page, text: string | RegExp) {
+  return page.getByText(text).filter({ visible: true }).first()
+}
+
+/** Layers/settings sit on the map on desktop and in the ⚙ drawer on small screens. */
+async function openControls(page: Page) {
+  const gear = page.getByRole('button', { name: 'Layers, settings and legend' })
+  if (await gear.isVisible()) await gear.click()
+}
+
+/** Clicks an empty area of the map (centre, slightly above middle) to set the selected point. */
+async function clickMapCentre(page: Page) {
+  const map = page.locator('.leaflet-container')
+  const box = (await map.boundingBox())!
+  await map.click({ position: { x: box.width / 2, y: box.height * 0.4 } })
+}
+
 // Never hit the real mapa.ua in tests; individual tests override this (later routes take precedence).
 test.beforeEach(async ({ page }) => {
   await serveMapa(page, mapaBody([]))
 })
 
-test('shows the main map and data limitations', async ({ page }) => {
+test('shows the map-first layout with search, refresh, status and deploy info', async ({ page }) => {
   await serveSnapshot(page, snapshot())
   await page.goto('./')
   await expect(page.getByRole('heading', { name: 'Ukraine Air Alert Map' })).toBeVisible()
   await expect(page.getByText('Approximate data — not official.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Refresh now' })).toBeVisible()
-  await expect(page.getByText('Regional alerts: Live')).toBeVisible()
-  await expect(page.getByText('Air objects: Live')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Find' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Refresh all sources now' })).toBeVisible()
+  await expect(visibleText(page, 'Regional alerts: Live')).toBeVisible()
+  await expect(visibleText(page, 'Air objects: Live')).toBeVisible()
+  await expect(visibleText(page, /Deployed \d{2}/)).toBeVisible()
+  // The regional-alerts table is gone; the full air-object table follows the map.
+  await expect(page.getByRole('heading', { name: 'Air objects (approximate)' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Targets \(0\)/ })).toBeVisible()
 })
 
-test('shows regional alerts from the snapshot as references, not target tracks', async ({ page }) => {
+test('colours alerted oblasts on the map and lists them in the alerts chip', async ({ page }) => {
   await serveSnapshot(page, snapshot())
   await page.goto('./')
-  await expect(page.getByText('2 regions with active alerts reported')).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Lviv oblast', exact: true })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Vovchanska community' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: /Kharkiv \(Kharkiv oblast centre\)/ })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Artillery shelling threat' })).toBeVisible()
-  await expect(page.locator('.target-icon')).toHaveCount(2)
+  await expect(page.locator('path.region-area')).toHaveCount(2)
+  await expect(page.locator('path.region-whole')).toHaveCount(1) // Lviv oblast
+  await expect(page.locator('path.region-part')).toHaveCount(1) // a community in Kharkiv oblast
+  await page.getByRole('button', { name: /Alerts: 2 oblasts/ }).click()
+  const list = page.locator('#alerts-list')
+  await expect(list).toContainText('Lviv oblast — whole oblast')
+  await expect(list).toContainText('Kharkiv oblast — part of oblast')
+  await expect(list).toContainText('Vovchanska community: Artillery shelling threat')
 })
 
 test('shows last-hour mapa.ua air objects in every status, with trails and trajectories', async ({ page }) => {
@@ -93,26 +118,46 @@ test('shows last-hour mapa.ua air objects in every status, with trails and traje
   await expect(page.locator('.air-icon.tone-fresh')).toHaveCount(2)
   await expect(page.locator('.air-icon.tone-eliminated')).toHaveCount(1)
   await expect(page.locator('.air-icon.tone-lost')).toHaveCount(1)
+  await expect(page.locator('.air-icon .amount')).toHaveText('×2')
   // Trajectories only for flying (active) objects; the trail comes from source points.
   await expect(page.locator('path.trajectory-line')).toHaveCount(2)
   await expect(page.locator('path.trail-line')).toHaveCount(1)
+  await expect(page.locator('.target-row')).toHaveCount(4)
   await expect(page.getByRole('cell', { name: 'Шахед курсом на Київ' })).toBeVisible()
   await expect(page.getByRole('cell', { name: /Kh-101 cruise missile × 2/ })).toBeVisible()
   await expect(page.getByRole('cell', { name: 'Shot down' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: '300° · 160 km/h' }).first()).toBeVisible()
+})
+
+test('highlights the marker of a hovered target row and flies to it on click', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'hover is a desktop interaction')
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject({ id: 1 }), airObject({ id: 2, lat: 47.0, lon: 35.0, title: 'Other' })]))
+  await page.goto('./')
+  await expect(page.locator('.air-icon')).toHaveCount(2)
+  await page.locator('.target-row').first().hover()
+  await expect(page.locator('.air-icon.hl')).toHaveCount(1)
+  await expect(page.locator('#air-table tr.hl')).toHaveCount(1)
+  await page.locator('.target-row').first().click()
+  await expect(page.locator('img.leaflet-tile[src*="/8/"]').first()).toBeAttached() // flew in to zoom 8
 })
 
 test('marks a decreasing distance red and an increasing one green', async ({ page }) => {
   await serveSnapshot(page, snapshot())
   const ts = nowSec()
-  await serveMapa(page, mapaBody([airObject({ id: 1, lat: 50.0 }), airObject({ id: 2, lat: 48.0, lon: 33.0, title: 'Away' })], ts - 20))
+  await serveMapa(page, mapaBody([
+    airObject({ id: 1, lat: 46.0, lon: 31.5 }),
+    airObject({ id: 2, lat: 47.5, lon: 33.0, title: 'Away' })
+  ], ts - 20))
   await page.goto('./')
   await expect(page.locator('.air-icon')).toHaveCount(2)
-  await page.locator('.leaflet-container').click({ position: { x: 90, y: 30 } }) // north-west, clear of the zoom control
-  await expect(page.getByText(/Selected point: \d/)).toBeVisible()
-  // Next update: object 1 moves toward the north-west point, object 2 moves away.
-  await serveMapa(page, mapaBody([airObject({ id: 1, lat: 50.8, lon: 30.5 }), airObject({ id: 2, lat: 47.0, lon: 34.0, title: 'Away' })], ts))
-  await page.getByRole('button', { name: 'Refresh now' }).click()
+  await clickMapCentre(page)
+  await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeVisible()
+  // Next update: object 1 moves toward the selected point (map centre), object 2 moves away.
+  await serveMapa(page, mapaBody([
+    airObject({ id: 1, lat: 48.8, lon: 31.5 }),
+    airObject({ id: 2, lat: 45.5, lon: 36.0, title: 'Away' })
+  ], ts))
+  await page.getByRole('button', { name: 'Refresh all sources now' }).click()
   const closer = page.locator('#air-table tr.decreased')
   const farther = page.locator('#air-table tr.increased')
   await expect(closer).toHaveCount(1)
@@ -121,6 +166,7 @@ test('marks a decreasing distance red and an increasing one green', async ({ pag
   await expect(farther).toContainText('Increased (farther)')
   expect(await closer.locator('td').last().evaluate(el => getComputedStyle(el).color)).toBe('rgb(159, 29, 20)')
   expect(await farther.locator('td').last().evaluate(el => getComputedStyle(el).color)).toBe('rgb(23, 107, 52)')
+  await expect(page.locator('.target-distance.closer')).toHaveCount(1)
 })
 
 test('colours active objects by report age and can hide grey (shot down/lost) objects', async ({ page }) => {
@@ -136,6 +182,7 @@ test('colours active objects by report age and can hide grey (shot down/lost) ob
   await expect(page.locator('.air-icon.tone-old')).toHaveCount(1)
   await expect(page.locator('.air-icon.tone-eliminated')).toHaveCount(1)
   await expect(page.locator('#air-table .age-chip.tone-old')).toHaveText(/^4\d min ago$/)
+  await openControls(page)
   await page.getByLabel('Show shot down / lost / hit air objects (grey)').uncheck()
   await expect(page.locator('.air-icon')).toHaveCount(2)
   await expect(page.getByText(/1 shot down\/lost\/hit hidden/)).toBeVisible()
@@ -145,8 +192,21 @@ test('explains when only grey objects exist and they are hidden', async ({ page 
   await serveSnapshot(page, snapshot())
   await serveMapa(page, mapaBody([airObject({ id: 1, status: 'lost' })]))
   await page.goto('./')
+  await openControls(page)
   await page.getByLabel('Show shot down / lost / hit air objects (grey)').uncheck()
   await expect(page.getByText(/No active air objects in the last hour\. 1 shot-down\/lost\/hit report is hidden/)).toBeVisible()
+  await expect(page.locator('.air-icon')).toHaveCount(0)
+})
+
+test('layer toggles hide regions and air objects', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject()]))
+  await page.goto('./')
+  await expect(page.locator('path.region-area')).toHaveCount(2)
+  await openControls(page)
+  await page.getByLabel('Alert regions').uncheck()
+  await page.getByLabel('Air objects', { exact: true }).uncheck()
+  await expect(page.locator('path.region-area')).toHaveCount(0)
   await expect(page.locator('.air-icon')).toHaveCount(0)
 })
 
@@ -155,21 +215,22 @@ test('reports a mapa.ua failure without fabricating objects', async ({ page }) =
   await page.route(MAPA, route => route.fulfill({ status: 403, contentType: 'text/html', body: '<html>challenge</html>' }))
   await page.goto('./')
   await expect(page.getByText('mapa.ua unavailable:', { exact: false })).toBeVisible()
-  await expect(page.getByText('Air objects: Unavailable')).toBeVisible()
+  await expect(visibleText(page, 'Air objects: Unavailable')).toBeVisible()
   await expect(page.locator('.air-icon')).toHaveCount(0)
   // Regional alerts keep working independently.
-  await expect(page.getByText('2 regions with active alerts reported')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Alerts: 2 oblasts/ })).toBeVisible()
 })
 
 test('supports manual point selection, distances, and clearing', async ({ page }) => {
   await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject()]))
   await page.goto('./')
-  const map = page.locator('.leaflet-container')
-  await map.click({ position: { x: 40, y: 120 } })
+  await expect(page.locator('.air-icon')).toHaveCount(1)
+  await clickMapCentre(page)
   await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeVisible()
-  await expect(page.getByText(/Selected point: \d/)).toBeVisible()
+  await expect(page.getByText(/^Point \d+\.\d{3}, \d+\.\d{3}/)).toBeVisible()
   await expect(page.getByRole('cell', { name: /^\d+\.\d km$/ }).first()).toBeVisible()
-  await expect(page.locator('.leaflet-interactive').first()).toBeVisible() // radius polygon
+  await expect(page.locator('path.radius-circle')).toHaveCount(1)
   await page.getByRole('button', { name: 'Clear selected point' }).click()
   await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeHidden()
 })
@@ -177,37 +238,56 @@ test('supports manual point selection, distances, and clearing', async ({ page }
 test('shows an explicit regional source failure without fabricated observations', async ({ page }) => {
   await serveSnapshot(page, { version: 2, fetchedAt: null, lastAttemptAt: new Date().toISOString(), error: 'HTTP 502', records: null })
   await page.goto('./')
-  await expect(page.getByText('Source unavailable.', { exact: false }).first()).toBeVisible()
-  await expect(page.getByText('No current regional alert data is available from the source.', { exact: false })).toBeVisible()
-  await expect(page.locator('.target-icon')).toHaveCount(0)
+  await expect(visibleText(page, /Regional alerts: Unavailable/)).toBeVisible()
+  await page.getByRole('button', { name: /Alerts: unavailable/ }).click()
+  await expect(page.getByText('No current regional alert data is available from the source.')).toBeVisible()
+  await expect(page.locator('path.region-area')).toHaveCount(0)
 })
 
 test('marks an old snapshot as stale instead of live', async ({ page }) => {
   const old = new Date(Date.now() - 60 * 60 * 1000).toISOString()
   await serveSnapshot(page, snapshot({ fetchedAt: old, lastAttemptAt: old }))
   await page.goto('./')
-  await expect(page.getByText('Regional alerts: Stale')).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Stale' }).first()).toBeVisible()
+  await expect(visibleText(page, 'Regional alerts: Stale')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Alerts: 2 oblasts \(stale\)/ })).toBeVisible()
+  await expect(page.locator('path.region-stale')).toHaveCount(2)
 })
 
 test('keeps last valid data visible when a later refresh fails', async ({ page }) => {
   await serveSnapshot(page, snapshot())
   await page.goto('./')
-  await expect(page.getByRole('cell', { name: 'Lviv oblast', exact: true })).toBeVisible()
+  await expect(page.locator('path.region-area')).toHaveCount(2)
   await page.unroute(SNAPSHOT)
   await page.route(SNAPSHOT, route => route.fulfill({ status: 404, body: 'not found' }))
-  await page.getByRole('button', { name: 'Refresh now' }).click()
-  await expect(page.getByText('Source unavailable', { exact: false }).first()).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Lviv oblast', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Refresh all sources now' }).click()
+  await expect(visibleText(page, 'Regional alerts: Unavailable')).toBeVisible()
+  await expect(page.locator('path.region-area')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /Alerts: 2 oblasts/ })).toBeVisible()
 })
 
 test('shows offline status when the network drops', async ({ page, context }) => {
   await serveSnapshot(page, snapshot())
   await page.goto('./')
-  await expect(page.getByText('Regional alerts: Live')).toBeVisible()
+  await expect(visibleText(page, 'Regional alerts: Live')).toBeVisible()
   await context.setOffline(true)
   await expect(page.getByText('You are offline', { exact: false })).toBeVisible()
   await context.setOffline(false)
+})
+
+test('mobile: target list is a bottom sheet and settings open in a drawer', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'mobile layout only')
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject()]))
+  await page.goto('./')
+  const sheet = page.locator('.targets-panel')
+  await expect(sheet).toHaveAttribute('data-sheet', 'half')
+  await page.getByRole('button', { name: /Resize target list/ }).click()
+  await expect(sheet).toHaveAttribute('data-sheet', 'full')
+  await expect(page.getByLabel('Trails')).toBeHidden()
+  await openControls(page)
+  await expect(page.getByLabel('Trails')).toBeVisible()
+  await page.getByRole('button', { name: 'Close layers and settings' }).click()
+  await expect(page.getByLabel('Trails')).toBeHidden()
 })
 
 test.describe('service worker', () => {

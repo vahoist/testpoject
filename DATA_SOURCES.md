@@ -13,7 +13,7 @@ The app uses two sources: **mapa.ua** for approximate air objects (see [mapa.ua 
 
 The wrapper is a public HTTP adapter around an official/established alert API. It reports active regional alarms. It has a documented limit of 50 requests per minute per IP. The repository does not publish a source-data license in the wrapper documentation, so the app does not claim a more permissive status than usage is stated to allow.
 
-This source does **not** provide individual target coordinates, target types, speed, heading, or stable target identity, so its markers are oblast-centre references only. Individual air objects come from mapa.ua.
+This source does **not** provide individual target coordinates, target types, speed, heading, or stable target identity, so it is drawn only as coloured oblast shapes. Individual air objects come from mapa.ua.
 
 The browser cannot request this endpoint directly because the service does not return an `Access-Control-Allow-Origin` header for the Pages origin (verified 2026-12-20). GitHub Actions fetches `/api/v3/alerts` and `/api/v3/regions` on a five-minute schedule and publishes a same-origin static JSON snapshot (schema version 2: `fetchedAt`, `lastAttemptAt`, `error`, raw `records`, and a minimal `stateByRegionId` map) with the site. This avoids browser CORS and requires no API key. Scheduled workflows may be delayed or skipped; the app shows the fetch timestamp and marks data stale 15 minutes after `fetchedAt`. If a fetch fails, the previously published valid records are kept with their original `fetchedAt` and the error is published alongside them; with no previous valid data, an explicit unavailable snapshot is published. Nothing is fabricated.
 
@@ -68,9 +68,9 @@ timestamp, stable identity, and direction, so it powers the target markers, dist
 
 `map.ukrainianalarm.com` could not be reached (DNS failure) and is not used.
 
-## Regional reference locations
+## Oblast shapes and reference names
 
-Administrative-centre coordinates (keyed by UkraineAlarm State-level region ID in `src/sources/regions.ts`) are used only as map references for active regions. Districts and communities are drawn at their oblast centre via the `/regions` tree. They are not target locations.
+Oblast polygons come from [geoBoundaries](https://www.geoboundaries.org/) UKR ADM1 (gbOpen), derived from OpenStreetMap and licensed **ODbL 1.0** (attribution: © OpenStreetMap contributors, via geoBoundaries). `scripts/build-oblast-geojson.mjs` simplified them once into `src/data/oblasts.geo.json`, keyed by UkraineAlarm State ID. Districts and communities colour their parent oblast via the `/regions` tree. Oblast names and administrative-centre coordinates in `src/sources/regions.ts` are references only, not target locations.
 
 - Administrative register: Ukrainian KATOTTG, published by the Ministry for Communities and Territories Development
 - Register/geometry project: https://github.com/alexbabintsev/ua-geo

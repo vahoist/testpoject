@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { categoryOf, kindLabel, normalizeMapaObjects, objectLabel, parseMapaCurrent, parseTrail, statusCounts } from './mapa'
+import { categoryOf, kindLabel, normalizeMapaObjects, objectLabel, parseMapaCurrent, parseTrail, shapeOf, statusCounts } from './mapa'
+import { airIconSvg } from '../components/symbols'
 import { ageClass } from '../lib/freshness'
 import { trajectoryLine } from '../lib/trajectory'
 import { haversineKm } from '../lib/distance'
@@ -169,5 +170,25 @@ describe('report age class', () => {
     expect(ageClass(at(15), now)).toBe('recent')
     expect(ageClass(at(16), now)).toBe('old')
     expect(ageClass(null, now)).toBe('old')
+  })
+})
+
+describe('air-object icon shapes', () => {
+  it('maps source codes to shapes without guessing', () => {
+    expect(shapeOf('drone_piston', 'drone_piston')).toBe('shahed')
+    expect(shapeOf('drone_jet', 'banderol')).toBe('jet')
+    expect(shapeOf('drone_piston', 'decoy')).toBe('decoy')
+    expect(shapeOf('missile_cruise', 'x101')).toBe('cruise')
+    expect(shapeOf('missile_ballistic', null)).toBe('ballistic')
+    expect(shapeOf('bomb', 'bomb')).toBe('kab')
+    expect(shapeOf('drone_fpv', null)).toBe('fpv')
+    expect(shapeOf('glider', 'new_thing')).toBe('unknown')
+  })
+
+  it('builds icon SVG from fixed strings, rotated only when a heading is given', () => {
+    const rotated = airIconSvg({ tone: 'fresh', shape: 'shahed', status: 'active', rotation: 340 })
+    expect(rotated).toContain('rotate(340)')
+    expect(rotated).toContain('#d92d20')
+    expect(airIconSvg({ tone: 'eliminated', shape: 'jet', status: 'eliminated', rotation: null })).not.toContain('rotate(')
   })
 })

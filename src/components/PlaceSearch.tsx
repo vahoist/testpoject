@@ -4,9 +4,12 @@ import { anySignal, timeoutSignal } from '../lib/signals'
 
 interface Props {
   onSelect: (point: Point, label: string) => void
+  onRefresh: () => void
+  refreshing: boolean
 }
 
-export function PlaceSearch({ onSelect }: Props) {
+/** Search, Find and Refresh in one bar on top of the map. */
+export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const controllerRef = useRef<AbortController | null>(null)
@@ -53,21 +56,23 @@ export function PlaceSearch({ onSelect }: Props) {
 
   return (
     <div className="search-bar">
-      <form onSubmit={submit} role="search">
-        <label htmlFor="place-search">Find a place</label>
-        <div className="search-row">
-          <input
-            id="place-search"
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-            placeholder="City or place in Ukraine"
-            autoComplete="off"
-          />
-          <button type="submit" disabled={!query.trim()}>Search</button>
-        </div>
+      <form onSubmit={submit} role="search" className="search-row">
+        <label htmlFor="place-search" className="sr-only">Find a place</label>
+        <input
+          id="place-search"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          placeholder="Search a place (city, address)…"
+          title="Search text is sent to OpenStreetMap Nominatim"
+          autoComplete="off"
+        />
+        <button type="submit" className="btn" disabled={!query.trim()}>Find</button>
+        <button type="button" className="btn ghost" onClick={onRefresh} disabled={refreshing}
+          aria-label="Refresh all sources now" title="Refresh all sources now">
+          <span aria-hidden="true">⟳</span><span className="btn-text"> Refresh</span>
+        </button>
       </form>
       {status && <p className="search-status" role="status">{status}</p>}
-      <p className="search-note">Search text is sent to OpenStreetMap Nominatim.</p>
     </div>
   )
 }

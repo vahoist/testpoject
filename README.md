@@ -11,19 +11,21 @@ A public Progressive Web App showing approximate air objects (drones, missiles, 
 
 ## Supported features
 
-- Responsive Leaflet/OpenStreetMap view centred on Ukraine (tables become card lists on phones)
-- **Air objects** from mapa.ua: markers by type (D drone, M missile, B bomb, ? unclassified), geodesic trajectories along
+- Map-first layout: search + Refresh, Layers/Settings, Targets panel, legend and status card sit on the map;
+  on phones the targets become a bottom sheet and the controls a drawer. The full table follows the map
+- **Air objects** from mapa.ua: shaped icons by type (Shahed, jet drone, FPV, decoy, cruise, ballistic, KAB) rotated by the source heading, geodesic trajectories along
   the source-provided heading (configurable length), speed, source report text, and time of the last report
 - Distance from the selected point to every object, with the requested trend colours: **red = distance decreased**,
   **green = increased**, neutral otherwise
 - Objects reported in the **last hour**, like mapa.ua: active ones coloured by report age (red < 5 min, orange 5–15 min,
   faded amber 15–60 min); shot-down, lost and hit objects in grey (can be hidden); source trails; counters per status
-- **Regional alerts** for oblasts, districts and communities, each with its source-provided alert type
-  (air raid, artillery, urban combat, …) and resolved to its oblast's administrative-centre reference marker
+- **Regional alerts** as coloured oblast shapes: whole oblast vs part of it (district/community alerts), other alert
+  types (artillery, urban combat, …) dashed; the "Alerts: N oblasts" chip opens an accessible list
 - Manual point selection, place search (Nominatim), and clear/change controls
 - Geodesic selected-point radius circle with persisted settings; optional kilometre scale
 - Sorting by distance to the selected point or by type
 - Refresh: air objects every 15 s (10–300 s), regional alerts every 5 min (1–15 min); manual refresh; backoff after errors
+- Status card: last refresh of each source (ticking), and the deploy time and commit
 - Explicit live / stale / unavailable / offline states; last valid data kept and labelled when a refresh fails
 - Installable PWA with offline app shell
 
@@ -48,10 +50,10 @@ The regional adapter uses the public Siren wrapper for UkraineAlarm:
 
 The source provides **regional alert status**, not individual target coordinates, identity, or direction. The app therefore:
 
-- Shows markers only at oblast administrative-centre *references*, labelled as such; regions sharing a
-  reference (e.g. Kyiv city and Kyiv oblast) share one marker
-- Never calculates trajectories or distance trends for references
-- Shows "Location unknown (no marker)" when a region cannot be resolved, instead of guessing
+- Colours whole oblast shapes only: an oblast-level alert fills it as "whole oblast", district or community alerts
+  as "part of oblast" (the exact district is not drawn)
+- Never calculates trajectories or distance trends for regional alerts
+- Skips an alert whose oblast cannot be resolved from the `/regions` tree, instead of guessing
 
 See [DATA_SOURCES.md](DATA_SOURCES.md) for the source evaluation and attribution, and
 [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) for the current state, open issues and decisions.
@@ -124,7 +126,7 @@ shell loads and shows an "offline" status; stale or unavailable alert data is ne
 
 - Air-object positions are approximate and often old; only a few objects have a report from the last 15 minutes at any time
 - mapa.ua may rate-limit heavy use through Cloudflare; the app then shows "Air objects: Unavailable" and backs off
-- Markers are oblast-centre references; a district alert far from the centre is still drawn at the centre
+- Region alerts are drawn per oblast; a single district alert colours its whole oblast as "part of oblast"
 - Regional-alert latency depends on GitHub Actions scheduling (see Refresh behavior)
 - Place search can fail independently; manual map selection remains available
 

@@ -3,6 +3,7 @@ import type { DistanceRow, SortMode } from '../hooks/useDistanceRows'
 import { minutesAgo } from '../lib/freshness'
 import { formatTime } from './format'
 import { airAppearance, countsText } from './symbols'
+import { AirIcon } from './AirIcon'
 import { MAPA_DOCS_URL, type StatusCounts } from '../sources/mapa'
 
 interface Props {
@@ -14,6 +15,9 @@ interface Props {
   counts: StatusCounts
   showInactive: boolean
   inactiveHiddenCount: number
+  highlightId: string | null
+  onHighlight: (id: string | null) => void
+  onFocus: (id: string) => void
 }
 
 function trendText(row: DistanceRow): string {
@@ -25,7 +29,7 @@ function trendText(row: DistanceRow): string {
   }
 }
 
-export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode, counts, showInactive, inactiveHiddenCount }: Props) {
+export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode, counts, showInactive, inactiveHiddenCount, highlightId, onHighlight, onFocus }: Props) {
   const status = snapshot?.sourceStatus
   const hasData = !!snapshot?.receivedAt
   const effectiveSort = hasPoint ? sortMode : 'type'
@@ -100,10 +104,16 @@ export function AirObjectTable({ rows, snapshot, hasPoint, sortMode, setSortMode
                 const appearance = airAppearance(object, now)
                 const inactive = appearance.status !== 'active'
                 return (
-                  <tr key={object.id} className={`${row.trend}${inactive ? ' inactive-row' : ''}`} role="row">
+                  <tr key={object.id} role="row"
+                    className={`${row.trend}${inactive ? ' inactive-row' : ''}${highlightId === object.id ? ' hl' : ''}`}
+                    onMouseEnter={() => onHighlight(object.id)} onMouseLeave={() => onHighlight(null)}>
                     <td role="cell" data-label="Type">
-                      <span><span className={`type-badge tone-${appearance.tone}`} aria-hidden="true">{appearance.glyph}</span>{' '}
-                        {object.type ?? 'Unclassified'}{object.amount && object.amount > 1 ? ` × ${object.amount}` : ''}</span>
+                      <button type="button" className="row-link" onClick={() => onFocus(object.id)}
+                        onFocus={() => onHighlight(object.id)} onBlur={() => onHighlight(null)}
+                        title="Show on the map">
+                        <AirIcon appearance={appearance} size={22} />{' '}
+                        {object.type ?? 'Unclassified'}{object.amount && object.amount > 1 ? ` × ${object.amount}` : ''}
+                      </button>
                     </td>
                     <td role="cell" data-label="Report">{object.displayName}</td>
                     <td role="cell" data-label="Heading / speed" className="nowrap">

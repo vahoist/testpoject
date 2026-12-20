@@ -32,8 +32,19 @@ function contentSecurityPolicy(): Plugin {
   }
 }
 
+// Shown in the status card as "Deployed … · code …". Scheduled snapshot refreshes rebuild too, so the build
+// time is the last deploy and the commit identifies the code version.
+// Minimal declaration so this config does not need @types/node.
+declare const process: { env: Record<string, string | undefined> }
+const BUILD_TIME = new Date().toISOString()
+const COMMIT_SHA = process.env.GITHUB_SHA?.slice(0, 7) || 'local'
+
 export default defineConfig({
   base: BASE,
+  define: {
+    __BUILD_TIME__: JSON.stringify(BUILD_TIME),
+    __COMMIT_SHA__: JSON.stringify(COMMIT_SHA)
+  },
   plugins: [
     react(),
     contentSecurityPolicy(),
