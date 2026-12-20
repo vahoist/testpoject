@@ -76,6 +76,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .control-note { margin: 4px 0 0; font-size: 0.78rem; color: var(--muted); }
 
 .point-chip { bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.point-chip label { display: inline-flex; align-items: center; gap: 4px; }
+.point-radius-toggle input { width: 18px; height: 18px; margin: 0; }
+.point-radius-value input { width: 5.5em; min-height: 32px; border: 1px solid #8fa1b3; border-radius: 6px; padding: 2px 6px; font: inherit; }
+.point-radius-value input:disabled { background: #f1f4f7; color: var(--muted); }
 
 .targets-overlay { top: 12px; right: 12px; width: 340px; bottom: 132px; pointer-events: none; }
 .targets-panel { pointer-events: auto; display: flex; flex-direction: column; max-height: 100%; overflow: hidden; }
@@ -175,7 +179,9 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   .status-line { border-radius: 999px; padding: 3px 12px; font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gear-button { display: grid; place-items: center; top: 100px; left: 8px; width: 44px; height: 44px; font-size: 1.3rem; color: var(--blue); }
   .map-shell .leaflet-top.leaflet-left { top: 146px; }
-  .point-chip { top: 100px; bottom: auto; left: auto; right: 8px; transform: none; font-size: 0.78rem; }
+  .point-chip { top: 100px; bottom: auto; left: auto; right: 8px; transform: none; font-size: 0.78rem; gap: 6px; padding-left: 10px; }
+  .point-coords { display: none; }
+  .point-radius-value input { min-height: 36px; width: 5em; font-size: 16px; }
   .controls-overlay { display: none; top: 0; left: 0; bottom: 0; width: min(330px, 88%); max-height: none; border-radius: 0 8px 8px 0; z-index: 1100; }
   .controls-overlay.open { display: block; }
   .drawer-top { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); }
