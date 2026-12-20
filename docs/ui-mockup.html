@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI mockup — Ukraine Air Alert Map (SAMPLE DATA)</title>
+<!--
+  Static design mockup for docs/UI_DESIGN.md. Self-contained: no external requests, not part of the build.
+  Everything shown is SAMPLE data and a schematic map, not real positions or alerts.
+-->
+<style>
+  :root {
+    --fresh: #d92d20; --recent: #f79009; --old: #b7954a;
+    --grey: #98a2b3; --grey-dark: #475467;
+    --region-full: #c01048; --region-part: #f38744;
+    --ink: #17212b; --muted: #506176; --line: #ccd6df; --bg: #eef2f6; --navy: #13263a; --blue: #0b4f84; --point: #1565c0;
+    --closer: #9f1d14; --closer-bg: #fff0ee; --farther: #176b34; --farther-bg: #edf7ef;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 "Segoe UI", Arial, sans-serif; color: var(--ink); background: #d5dde5; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+
+  /* Mockup chrome (not part of the design) */
+  .mock-bar { position: sticky; top: 0; z-index: 50; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  .mock-bar strong { margin-right: auto; }
+  .mock-bar .seg button { border: 1px solid var(--blue); background: #fff; color: var(--blue); padding: 6px 12px; }
+  .mock-bar .seg button:first-child { border-radius: 6px 0 0 6px; }
+  .mock-bar .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .mock-bar .seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+  .sample-tag { background: #fee4e2; color: #9f1d14; font-weight: 800; padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+  .stage { padding: 16px; display: flex; justify-content: center; }
+  .frame { width: 100%; max-width: 1440px; background: var(--bg); container-type: inline-size; box-shadow: 0 4px 24px rgb(0 0 0 / 15%); }
+  .stage.mobile .frame { width: 412px; border: 10px solid var(--navy); border-radius: 28px; overflow: hidden; }
+
+  /* App */
+  .app-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; background: var(--navy); color: #fff; }
+  .app-header h1 { margin: 0 12px 0 0; font-size: 1.2rem; }
+  .counter { border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: 12px; color: #fff; }
+  .counter.active { background: var(--fresh); } .counter.down { background: #667085; } .counter.lost { background: var(--grey); }
+  .counter-note { color: #c7d2de; font-size: 12px; }
+  .alerts-chip { margin-left: auto; position: relative; }
+  .alerts-chip > button { border: 2px solid var(--region-full); background: #fff; color: var(--region-full); border-radius: 999px; padding: 3px 12px; font-weight: 800; font-size: 12px; }
+  .alerts-list { position: absolute; right: 0; top: 34px; z-index: 30; width: 300px; background: #fff; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 14px; box-shadow: 0 6px 20px rgb(0 0 0 / 20%); }
+  .alerts-list ul { margin: 6px 0 0; padding-left: 18px; }
+  .banner { background: #fff8dc; border-left: 5px solid #f2c94c; padding: 4px 14px; font-size: 12.5px; }
+
+  .map { position: relative; height: 620px; background: #dce8ef; overflow: hidden; }
+  .map svg.base { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .watermark { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-weight: 800; font-size: 20px; color: #9aaabd; opacity: .8; pointer-events: none; }
+  .overlay { position: absolute; z-index: 10; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgb(0 0 0 / 12%); }
+  .search { top: 12px; left: 12px; display: flex; gap: 6px; padding: 6px; width: min(420px, calc(100% - 24px)); }
+  .search input { flex: 1; min-width: 0; border: 1px solid #8fa1b3; border-radius: 5px; padding: 6px 10px; }
+  .btn { border: 0; border-radius: 5px; background: var(--blue); color: #fff; padding: 6px 12px; font-weight: 700; min-height: 36px; }
+  .btn.ghost { background: #fff; color: var(--blue); border: 1px solid var(--blue); }
+  .zoom { top: 68px; left: 12px; display: grid; } .zoom button { width: 34px; height: 32px; border: 0; background: none; font-size: 18px; }
+  .zoom button + button { border-top: 1px solid var(--line); }
+  .side-controls { top: 140px; left: 12px; width: 230px; max-height: calc(100% - 290px); overflow: auto; }
+  details.ctl { border-bottom: 1px solid var(--line); } details.ctl:last-child { border-bottom: 0; }
+  details.ctl summary { padding: 8px 12px; font-weight: 800; cursor: pointer; }
+  .ctl-body { padding: 0 12px 10px; display: grid; gap: 6px; font-size: 13px; }
+  .ctl-body label { display: flex; gap: 8px; align-items: center; }
+  .ctl-body .range { display: grid; gap: 2px; } .ctl-body .range span { color: var(--muted); }
+  .legend { bottom: 12px; left: 12px; width: 330px; font-size: 12px; }
+  .legend summary { padding: 6px 12px; font-weight: 800; cursor: pointer; }
+  .legend .rows { padding: 0 12px 10px; display: grid; gap: 6px; }
+  .legend .row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .legend .row > span { display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { width: 16px; height: 11px; border-radius: 2px; display: inline-block; }
+  .status-card { bottom: 12px; right: 12px; padding: 8px 12px; font-size: 12.5px; display: grid; gap: 2px; min-width: 340px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .dot.live { background: #238636; } .dot.stale { background: #a66f00; }
+  .muted { color: var(--muted); }
+  td svg, .legend svg { vertical-align: middle; }
+
+  .targets { top: 12px; right: 12px; width: 320px; max-height: calc(100% - 110px); display: flex; flex-direction: column; }
+  .targets header { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 2px; }
+  .targets header h2 { margin: 0; font-size: 15px; }
+  .targets .sub { padding: 0 12px 6px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .targets ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
+  .targets.collapsed ul, .targets.collapsed .sub { display: none; }
+  .t-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; padding: 7px 12px; border-bottom: 1px solid #eef2f6; cursor: pointer; }
+  .t-row:hover, .t-row.hl, .t-row:focus-visible { background: #eaf2fb; outline: none; }
+  .t-row .name { font-weight: 700; } .t-row .meta { font-size: 11.5px; color: var(--muted); }
+  .t-row.inactive .name { font-weight: 600; color: #6b7785; }
+  .dist { font-weight: 800; white-space: nowrap; font-size: 12.5px; } .dist.closer { color: var(--closer); } .dist.farther { color: var(--farther); } .dist.none { color: #6b7785; font-weight: 600; }
+  .targets footer { padding: 6px 12px; font-size: 12px; } .targets footer a { color: var(--blue); font-weight: 700; }
+
+  .marker { cursor: pointer; transition: transform .15s; } .marker.hl > g { transform: scale(1.45); }
+  .marker.pulse circle.ring { animation: pulse 1s ease-out 2; }
+  @keyframes pulse { from { r: 16; opacity: 1; } to { r: 34; opacity: 0; } }
+
+  .table-wrap { margin: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .table-wrap h2 { margin: 0; font-size: 16px; }
+  .table-head { display: flex; justify-content: space-between; align-items: end; gap: 8px; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  th, td { border-bottom: 1px solid #dfe6ec; padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { background: #f4f7fa; white-space: nowrap; }
+  tr.hl td { background: #eaf2fb; } tr.inactive td { color: #6b7785; }
+  td.trend.closer { color: var(--closer); background: var(--closer-bg); font-weight: 800; }
+  td.trend.farther { color: var(--farther); background: var(--farther-bg); font-weight: 800; }
+  .age-chip { display: inline-block; padding: 1px 7px; border-radius: 999px; color: #fff; font-weight: 700; font-size: 11.5px; }
+  .source { font-size: 11.5px; color: #46525e; margin: 8px 0 0; }
+
+  /* Mobile-only parts */
+  .gear, .sheet, .status-line, .drawer { display: none; }
+
+  @container (max-width: 700px) {
+    .app-header h1 { font-size: 1rem; } .counter.down, .counter.lost, .counter-note { display: none; }
+    .alerts-list { width: 260px; }
+    .map { height: 600px; }
+    .map svg.base { top: 150px; height: 230px; }
+    .search { width: calc(100% - 24px); }
+    .zoom, .side-controls, .legend, .status-card, .targets { display: none; }
+    .gear { display: grid; place-items: center; top: 68px; left: 12px; width: 40px; height: 40px; font-size: 20px; }
+    .status-line { display: block; left: 12px; right: 12px; border-radius: 999px; padding: 4px 12px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sheet { display: flex; flex-direction: column; left: 0; right: 0; bottom: 0; border-radius: 16px 16px 0 0; transition: height .2s; }
+    .sheet[data-state="peek"] { height: 70px; } .sheet[data-state="half"] { height: 250px; } .sheet[data-state="full"] { height: calc(100% - 70px); }
+    .sheet .handle { align-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 8px 0 2px; border: 0; padding: 0; }
+    .sheet header { display: flex; justify-content: space-between; align-items: center; padding: 4px 14px; }
+    .sheet header h2 { margin: 0; font-size: 15px; }
+    .sheet ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
+    .drawer { position: absolute; z-index: 20; inset: 0 25% 0 0; background: #fff; box-shadow: 4px 0 20px rgb(0 0 0 / 25%); overflow: auto; }
+    .drawer[hidden] { display: none; } .drawer:not([hidden]) { display: block; }
+    .drawer .top { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    table thead { display: none; } table, tbody, tr, td { display: block; } tr { border-bottom: 2px solid #dfe6ec; padding: 4px 0; }
+    td { border: 0; padding: 2px 4px; } td::before { content: attr(data-label) ": "; font-weight: 700; color: var(--muted); }
+  }
+</style>
+</head>
+<body>
+<div class="mock-bar">
+  <strong>UI mockup — design for the next update (see docs/UI_DESIGN.md)</strong>
+  <span class="sample-tag">SAMPLE DATA — not real</span>
+  <div class="seg" role="group" aria-label="Preview size">
+    <button type="button" data-view="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-view="mobile" aria-pressed="false">Mobile</button>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+<div class="frame">
+  <header class="app-header">
+    <h1>Ukraine Air Alert Map</h1>
+    <span class="counter active" id="c-active"></span>
+    <span class="counter down" id="c-down"></span>
+    <span class="counter lost" id="c-lost"></span>
+    <span class="counter-note" id="c-note"></span>
+    <div class="alerts-chip">
+      <button type="button" id="alerts-btn" aria-expanded="false" aria-controls="alerts-list"></button>
+      <div class="alerts-list" id="alerts-list" hidden></div>
+    </div>
+  </header>
+  <div class="banner"><strong>Approximate data — not official.</strong> Positions come from open-source reports (mapa.ua), not radar, and may be minutes old. Not a substitute for official alerts.</div>
+
+  <div class="map" id="map">
+    <svg class="base" id="svg" viewBox="40 100 900 420" preserveAspectRatio="xMidYMid meet" aria-label="Schematic map (sample)">
+      <g id="g-outline"></g><g id="g-regions"></g><g id="g-point"></g><g id="g-trails"></g><g id="g-traj"></g><g id="g-markers"></g>
+    </svg>
+    <div class="watermark">SAMPLE — schematic map, not real data</div>
+
+    <form class="overlay search" onsubmit="return false">
+      <input aria-label="Search a place" placeholder="Search a place (city, address)…">
+      <button class="btn" type="submit">Find</button>
+      <button class="btn ghost" type="button" id="refresh" title="Refresh all sources now">⟳ Refresh</button>
+    </form>
+    <div class="overlay zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">−</button></div>
+
+    <div class="overlay side-controls" id="controls-desktop"></div>
+
+    <section class="overlay targets" id="targets" aria-labelledby="targets-h">
+      <header><h2 id="targets-h">Targets</h2><button type="button" class="btn ghost" id="collapse" aria-expanded="true" style="min-height:28px;padding:2px 8px">▾</button></header>
+      <div class="sub">Sorted by distance to the selected point · hover a row to find it on the map</div>
+      <ul id="list-desktop"></ul>
+      <footer><a href="#full-table">Full table below ↓</a></footer>
+    </section>
+
+    <details class="overlay legend" open>
+      <summary>Legend</summary>
+      <div class="rows">
+        <div class="row"><strong>Colour = age of last report:</strong>
+          <span><span class="dot" style="background:var(--fresh)"></span>&lt; 5 min</span>
+          <span><span class="dot" style="background:var(--recent)"></span>5–15 min</span>
+          <span><span class="dot" style="background:var(--old);opacity:.6"></span>15–60 min</span></div>
+        <div class="row" id="legend-shapes"><strong>Shape = type:</strong></div>
+        <div class="row"><span>✕ shot down</span><span>? lost</span><span>✷ hit target</span><span>(grey)</span></div>
+        <div class="row"><span><span class="swatch" style="background:var(--region-full);opacity:.45"></span>alert: whole oblast</span>
+          <span><span class="swatch" style="background:var(--region-part);opacity:.45"></span>alert: part of oblast</span></div>
+        <div class="row"><span>┅ trail (source points)</span><span>⋯ trajectory (source heading)</span></div>
+      </div>
+    </details>
+
+    <div class="overlay status-card" role="status">
+      <div><span class="dot live"></span><strong>Air objects</strong> Live · updated <span class="ago" data-base="12">12 s</span> ago (14:52:10)</div>
+      <div><span class="dot stale"></span><strong>Regional alerts</strong> fetched 14:41 (11 min ago) · next check 3 min</div>
+      <div class="muted">Deployed 2026-12-20 14:50 UTC · code 2f4f672</div>
+    </div>
+
+    <!-- mobile -->
+    <button type="button" class="overlay gear" id="gear" aria-label="Layers and settings" aria-expanded="false">⚙</button>
+    <div class="overlay status-line" style="top:118px" role="status"><span class="dot live"></span>Air <span class="ago" data-base="12">12 s</span> ago · Regions 11 min · Deployed 14:50</div>
+    <section class="overlay sheet" id="sheet" data-state="half" aria-labelledby="sheet-h">
+      <button type="button" class="handle" id="handle" aria-label="Resize target list (peek, half, full)"></button>
+      <header><h2 id="sheet-h">Targets</h2><span class="muted" style="font-size:12px">tap handle ▲▼</span></header>
+      <ul id="list-mobile"></ul>
+    </section>
+    <aside class="drawer" id="drawer" hidden aria-label="Layers and settings">
+      <div class="top"><strong>Layers &amp; settings</strong><button type="button" class="btn ghost" id="drawer-close" style="min-height:30px">✕</button></div>
+      <div id="controls-mobile"></div>
+    </aside>
+  </div>
+
+  <section class="table-wrap" id="full-table" aria-labelledby="table-h">
+    <div class="table-head">
+      <div><h2 id="table-h">Air targets — full table</h2><span class="muted" id="table-count"></span></div>
+      <label>Sort <select><option>Distance (nearest first)</option><option>Last report (newest first)</option><option>Type</option></select></label>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Type</th><th>Report (source text)</th><th>Heading / speed</th><th>Last report</th><th>Status</th><th>Distance</th><th>Trend</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+    <p class="source">Air objects: mapa.ua (approximate, open-source analysis). Regional alerts: Siren / UkraineAlarm. Map: © OpenStreetMap contributors. Oblast shapes: geoBoundaries (licence to be confirmed).</p>
+  </section>
+</div>
+</div>
+
+<template id="controls-tpl">
+  <details class="ctl" open><summary>☰ Layers</summary><div class="ctl-body">
+    <label><input type="checkbox" data-layer="active" checked> Air objects (active)</label>
+    <label><input type="checkbox" data-layer="inactive" checked> Shot down / lost (grey)</label>
+    <label><input type="checkbox" data-layer="trails" checked> Trails</label>
+    <label><input type="checkbox" data-layer="traj" checked> Trajectories</label>
+    <label><input type="checkbox" data-layer="regions" checked> Alert regions</label>
+    <label><input type="checkbox" data-layer="radius" checked> Radius around point</label>
+  </div></details>
+  <details class="ctl"><summary>⚙ Settings</summary><div class="ctl-body">
+    <label class="range">Air refresh <span>15 s</span><input type="range" min="10" max="300" value="15"></label>
+    <label class="range">Regions refresh <span>5 min</span><input type="range" min="1" max="15" value="5"></label>
+    <label class="range">Radius <span>100 km</span><input type="range" min="10" max="1000" value="100"></label>
+    <label class="range">Trajectory length <span>25 km</span><input type="range" min="5" max="500" value="25"></label>
+  </div></details>
+</template>
+
+<script>
+// ---------- SAMPLE data (schematic coordinates, not real) ----------
+const OUTLINE = 'M120,270 L157,210 L225,190 L277,160 L352,150 L420,140 L480,170 L540,190 L600,220 L652,260 L667,320 L630,360 L570,370 L517,400 L480,440 L450,420 L420,450 L382,430 L352,400 L315,380 L277,390 L232,360 L180,350 L142,320 Z'
+const REGIONS = [
+  { name: 'Kharkiv oblast', level: 'full', type: 'Air raid', since: '13:58', d: 'M570,210 L600,220 L652,260 L667,320 L630,340 L585,300 L560,250 Z' },
+  { name: 'Kyiv oblast', level: 'full', type: 'Air raid', since: '14:31', d: 'M352,150 L420,140 L425,215 L360,225 Z' },
+  { name: 'Chernihiv oblast', level: 'part', type: 'Air raid (2 districts)', since: '14:40', d: 'M420,140 L480,170 L470,225 L425,215 Z' },
+  { name: 'Zaporizhzhia oblast', level: 'full', type: 'Air raid', since: '12:10', d: 'M480,330 L540,320 L560,370 L517,400 L480,380 Z' },
+  { name: 'Dnipropetrovsk oblast', level: 'part', type: 'Air raid (1 community)', since: '14:47', d: 'M470,260 L560,250 L585,300 L540,320 L480,330 L460,295 Z' }
+]
+const POINT = { x: 400, y: 180 }
+const OBJECTS = [
+  { id: 1, sub: 'shahed', name: 'Shahed', amount: 1, status: 'active', age: 1, x: 380, y: 200, heading: 330, speed: 160, dest: 'Kyiv', dist: 18, trend: 'closer', text: 'Шахед курсом на Київ', trail: [[470,250],[430,228],[380,200]] },
+  { id: 2, sub: 'shahed', name: 'Shahed', amount: 3, status: 'active', age: 2, x: 560, y: 250, heading: 280, speed: 170, dest: 'Poltava', dist: 96, trend: 'closer', text: '3 шахеди на Полтаву', trail: [[660,250],[610,244],[560,250]] },
+  { id: 3, sub: 'kab', name: 'KAB (glide bomb)', amount: 2, status: 'active', age: 4, x: 620, y: 300, heading: null, speed: null, dest: null, dist: 280, trend: null, text: 'Пуски КАБ на Харківщину', trail: [] },
+  { id: 4, sub: 'jet', name: 'Jet Shahed', amount: 1, status: 'active', age: 9, x: 545, y: 300, heading: 240, speed: 450, dest: 'Dnipro', dist: 310, trend: 'farther', text: 'Реактивний шахед на Дніпро', trail: [[640,345],[590,325],[545,300]] },
+  { id: 5, sub: 'cruise', name: 'Kh-101 cruise missile', amount: 2, status: 'active', age: 27, x: 440, y: 330, heading: 330, speed: 800, dest: null, dist: 150, trend: null, text: 'КР Х-101 у напрямку центру', trail: [[500,420],[440,330]] },
+  { id: 6, sub: 'ballistic', name: 'Ballistic missile', amount: 1, status: 'active', age: 3, x: 640, y: 350, heading: 300, speed: 7500, dest: null, dist: 300, trend: 'closer', text: 'Загроза балістики', trail: [] },
+  { id: 7, sub: 'shahed', name: 'Shahed', amount: 1, status: 'eliminated', age: 12, x: 330, y: 250, heading: null, speed: null, dest: null, dist: 85, trend: null, text: 'Збито над Черкащиною', trail: [[380,290],[330,250]] },
+  { id: 8, sub: 'decoy', name: 'Decoy drone', amount: 4, status: 'lost', age: 35, x: 250, y: 300, heading: null, speed: null, dest: null, dist: 170, trend: null, text: 'Імітатори зникли з радарів', trail: [] },
+  { id: 9, sub: 'shahed', name: 'Shahed', amount: 1, status: 'hit_target', age: 18, x: 600, y: 230, heading: null, speed: null, dest: null, dist: 230, trend: null, text: 'Влучання', trail: [] }
+]
+
+// ---------- Icon set: white glyph = type (points north at heading 0) ----------
+const GLYPHS = {
+  shahed: '<path d="M0,-9 L8,7 L0,3 L-8,7 Z" fill="#fff"/>',
+  jet: '<path d="M0,-10 L2,-2 L7,6 L2,5 L0,9 L-2,5 L-7,6 L-2,-2 Z" fill="#fff"/>',
+  fpv: '<path d="M-6,-6 L6,6 M6,-6 L-6,6" stroke="#fff" stroke-width="2"/><circle cx="-6" cy="-6" r="3" fill="#fff"/><circle cx="6" cy="-6" r="3" fill="#fff"/><circle cx="-6" cy="6" r="3" fill="#fff"/><circle cx="6" cy="6" r="3" fill="#fff"/>',
+  decoy: '<path d="M0,-9 L8,7 L0,3 L-8,7 Z" fill="none" stroke="#fff" stroke-width="1.8"/>',
+  cruise: '<path d="M0,-11 L2,-7 L2,1 L7,4 L2,4 L2,7 L4,10 L-4,10 L-2,7 L-2,4 L-7,4 L-2,1 L-2,-7 Z" fill="#fff"/>',
+  ballistic: '<path d="M0,-12 L3,-6 L3,7 L6,11 L-6,11 L-3,7 L-3,-6 Z" fill="#fff"/>',
+  kab: '<ellipse cy="-1" rx="4" ry="8" fill="#fff"/><path d="M-6,10 L6,10 L2,5 L-2,5 Z" fill="#fff"/>',
+  unknown: '<text y="5" text-anchor="middle" fill="#fff" font-size="14" font-weight="800">?</text>'
+}
+const SHAPE_NAMES = { shahed: 'Shahed', jet: 'jet Shahed', fpv: 'FPV', decoy: 'decoy', cruise: 'cruise missile', ballistic: 'ballistic', kab: 'KAB', unknown: 'unknown' }
+const STATUS_LABEL = { active: 'Active', eliminated: 'Shot down', lost: 'Lost', hit_target: 'Hit target' }
+
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+function colourOf(o) {
+  if (o.status !== 'active') return o.status === 'hit_target' ? css('--grey-dark') : css('--grey')
+  return o.age < 5 ? css('--fresh') : o.age < 15 ? css('--recent') : css('--old')
+}
+const faded = o => o.status === 'active' && o.age >= 15
+function iconSvg(o, size = 14) {
+  const c = colourOf(o)
+  const rotate = o.heading != null && o.status === 'active' ? `rotate(${o.heading})` : ''
+  const lost = o.status === 'lost'
+  const disc = lost
+    ? `<circle r="${size}" fill="#fff" stroke="${c}" stroke-width="2" stroke-dasharray="3 2"/>`
+    : `<circle r="${size}" fill="${c}" stroke="#fff" stroke-width="2"/>`
+  const glyph = lost ? GLYPHS[o.sub].replaceAll('#fff', c) : GLYPHS[o.sub]
+  const mark = o.status === 'eliminated' ? '<text x="8" y="-6" font-size="12" font-weight="900" fill="#344054">✕</text>'
+    : o.status === 'hit_target' ? '<text x="7" y="-6" font-size="12" font-weight="900" fill="#344054">✷</text>'
+    : lost ? `<text x="8" y="-6" font-size="12" font-weight="900" fill="${c}">?</text>` : ''
+  return `${disc}<g transform="${rotate} scale(${size / 14})">${glyph}</g>${mark}`
+}
+const miniIcon = (o, r = 11) => `<svg width="${r * 2 + 6}" height="${r * 2 + 6}" viewBox="${-r - 3} ${-r - 3} ${r * 2 + 6} ${r * 2 + 6}" aria-hidden="true" style="opacity:${faded(o) ? .6 : 1}">${iconSvg(o, r)}</svg>`
+const label = o => `${o.name}${o.amount > 1 ? ` ×${o.amount}` : ''}`
+const ageText = o => `${o.age} min ago`
+
+// ---------- Render ----------
+const $ = id => document.getElementById(id)
+const NS = 'http://www.w3.org/2000/svg'
+function svgEl(tag, attrs, html = '') { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); e.innerHTML = html; return e }
+
+function render() {
+  const active = OBJECTS.filter(o => o.status === 'active')
+  $('c-active').textContent = `Active ${active.reduce((n, o) => n + o.amount, 0)}`
+  $('c-down').textContent = `Shot down ${OBJECTS.filter(o => o.status === 'eliminated').reduce((n, o) => n + o.amount, 0)}`
+  $('c-lost').textContent = `Lost ${OBJECTS.filter(o => o.status === 'lost').reduce((n, o) => n + o.amount, 0)}`
+  $('c-note').textContent = 'in the last hour (sample)'
+  $('alerts-btn').textContent = `⚠ Alerts: ${REGIONS.length} oblasts ▾`
+  $('alerts-list').innerHTML = `<strong>Oblasts with active alerts</strong><ul>${REGIONS.map(r => `<li>${r.name}: ${r.type}, since ${r.since}${r.level === 'part' ? ' (part of oblast)' : ''}</li>`).join('')}</ul>`
+
+  $('g-outline').appendChild(svgEl('path', { d: OUTLINE, fill: '#f8fafc', stroke: '#7b8794', 'stroke-width': 1.5 }))
+  for (const r of REGIONS) {
+    const colour = r.level === 'full' ? css('--region-full') : css('--region-part')
+    const p = svgEl('path', { d: r.d, fill: colour, 'fill-opacity': r.level === 'full' ? .3 : .22, stroke: colour, 'stroke-width': 1.5, 'stroke-dasharray': r.level === 'part' ? '5 3' : '' })
+    p.appendChild(svgEl('title', {}, `${r.name}: ${r.type} since ${r.since}`))
+    $('g-regions').appendChild(p)
+  }
+  $('g-point').appendChild(svgEl('circle', { cx: POINT.x, cy: POINT.y, r: 60, fill: css('--point'), 'fill-opacity': .06, stroke: css('--point'), 'stroke-dasharray': '6 4', 'data-layer': 'radius' }))
+  $('g-point').appendChild(svgEl('circle', { cx: POINT.x, cy: POINT.y, r: 6, fill: css('--point'), stroke: '#fff', 'stroke-width': 3 }))
+
+  for (const o of OBJECTS) {
+    const layer = o.status === 'active' ? 'active' : 'inactive'
+    if (o.trail.length > 1) {
+      $('g-trails').appendChild(svgEl('polyline', { points: o.trail.join(' '), fill: 'none', stroke: colourOf(o), 'stroke-width': 2, 'stroke-dasharray': '6 4', opacity: .5, 'data-group': layer }))
+    }
+    if (o.heading != null && o.status === 'active') {
+      const rad = o.heading * Math.PI / 180, L = 45
+      $('g-traj').appendChild(svgEl('line', { x1: o.x, y1: o.y, x2: o.x + Math.sin(rad) * L, y2: o.y - Math.cos(rad) * L, stroke: '#7a1f1f', 'stroke-width': 2, 'stroke-dasharray': '2 4', opacity: faded(o) ? .4 : .85 }))
+    }
+    const m = svgEl('g', { class: 'marker', transform: `translate(${o.x},${o.y})`, 'data-id': o.id, 'data-group': layer, tabindex: 0, opacity: faded(o) ? .6 : 1 },
+      `<circle class="ring" r="16" fill="none" stroke="${css('--point')}" stroke-width="3" opacity="0"/><g>${iconSvg(o)}${o.amount > 1 ? `<rect x="9" y="6" width="20" height="13" rx="6" fill="#13263a"/><text x="19" y="16" font-size="9.5" fill="#fff" text-anchor="middle">×${o.amount}</text>` : ''}</g>`)
+    m.appendChild(svgEl('title', {}, `${label(o)} · ${STATUS_LABEL[o.status]} · ${ageText(o)}${o.dest ? ` · towards ${o.dest}` : ''}`))
+    $('g-markers').appendChild(m)
+  }
+
+  const sorted = [...OBJECTS].sort((a, b) => a.dist - b.dist)
+  const rowHtml = o => `<li class="t-row ${o.status !== 'active' ? 'inactive' : ''}" data-id="${o.id}" tabindex="0">
+      ${miniIcon(o)}<div><div class="name">${label(o)}${o.status !== 'active' ? ` — ${STATUS_LABEL[o.status].toLowerCase()}` : ''}</div>
+      <div class="meta">${o.dest ? `→ ${o.dest} · ` : ''}${ageText(o)}</div></div>
+      <span class="dist ${o.trend ?? 'none'}">${o.dist} km ${o.trend === 'closer' ? '↓' : o.trend === 'farther' ? '↑' : ''}</span></li>`
+  $('list-desktop').innerHTML = sorted.map(rowHtml).join('')
+  $('list-mobile').innerHTML = sorted.map(rowHtml).join('')
+  $('targets-h').textContent = `Targets (${OBJECTS.length})`
+  $('sheet-h').textContent = `Targets (${OBJECTS.length}) · nearest ${sorted[0].dist} km`
+  $('table-count').textContent = `${active.length} active, ${OBJECTS.length - active.length} shot down / lost / hit · last hour`
+  $('tbody').innerHTML = sorted.map(o => `<tr class="${o.status !== 'active' ? 'inactive' : ''}" data-id="${o.id}">
+      <td data-label="Type">${miniIcon(o, 9)} ${label(o)}</td><td data-label="Report">${o.text}</td>
+      <td data-label="Heading / speed">${o.heading != null ? `${o.heading}°` : '—'}${o.speed ? ` · ${o.speed} km/h` : ''}</td>
+      <td data-label="Last report"><span class="age-chip" style="background:${colourOf(o)};opacity:${faded(o) ? .75 : 1}">${ageText(o)}</span></td>
+      <td data-label="Status">${STATUS_LABEL[o.status]}</td><td data-label="Distance">${o.dist} km</td>
+      <td data-label="Trend" class="trend ${o.trend ?? ''}">${o.trend === 'closer' ? '↓ Closer' : o.trend === 'farther' ? '↑ Farther' : '—'}</td></tr>`).join('')
+
+  const shapes = ['shahed', 'jet', 'decoy', 'cruise', 'ballistic', 'kab', 'fpv']
+  $('legend-shapes').insertAdjacentHTML('beforeend', shapes.map(s => `<span>${miniIcon({ sub: s, status: 'active', age: 1, heading: null }, 8)}${SHAPE_NAMES[s]}</span>`).join(''))
+  const tpl = $('controls-tpl')
+  $('controls-desktop').appendChild(tpl.content.cloneNode(true))
+  $('controls-mobile').appendChild(tpl.content.cloneNode(true))
+}
+
+// ---------- Interaction ----------
+function highlight(id, on) {
+  document.querySelectorAll(`[data-id="${id}"]`).forEach(e => e.classList.toggle('hl', on))
+}
+function flyTo(id) {
+  const m = document.querySelector(`.marker[data-id="${id}"]`)
+  if (!m) return
+  m.classList.remove('pulse'); void m.getBBox(); m.classList.add('pulse')
+}
+function wire() {
+  document.addEventListener('mouseover', e => { const t = e.target.closest('[data-id]'); if (t) highlight(t.dataset.id, true) })
+  document.addEventListener('mouseout', e => { const t = e.target.closest('[data-id]'); if (t) highlight(t.dataset.id, false) })
+  document.addEventListener('focusin', e => { const t = e.target.closest('[data-id]'); if (t) highlight(t.dataset.id, true) })
+  document.addEventListener('focusout', e => { const t = e.target.closest('[data-id]'); if (t) highlight(t.dataset.id, false) })
+  document.addEventListener('click', e => { const t = e.target.closest('.t-row, tr[data-id]'); if (t) flyTo(t.dataset.id) })
+  document.addEventListener('keydown', e => { const t = e.target.closest('.t-row'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flyTo(t.dataset.id) } })
+
+  document.addEventListener('change', e => {
+    const layer = e.target.dataset?.layer
+    if (!layer) return
+    document.querySelectorAll(`[data-layer="${layer}"]`).forEach(i => { if (i.type === 'checkbox') i.checked = e.target.checked })
+    const show = e.target.checked
+    const targets = { active: '[data-group="active"]', inactive: '[data-group="inactive"]', trails: '#g-trails', traj: '#g-traj', regions: '#g-regions', radius: 'circle[data-layer="radius"]' }
+    document.querySelectorAll(targets[layer]).forEach(el => el.style.display = show ? '' : 'none')
+  })
+  document.addEventListener('input', e => {
+    if (e.target.type !== 'range') return
+    const span = e.target.previousElementSibling, v = Number(e.target.value), text = span.textContent
+    span.textContent = text.endsWith(' s') ? `${v} s` : text.endsWith(' min') ? `${v} min` : `${v} km`
+  })
+
+  $('alerts-btn').onclick = () => { const l = $('alerts-list'); l.hidden = !l.hidden; $('alerts-btn').setAttribute('aria-expanded', String(!l.hidden)) }
+  $('collapse').onclick = () => { const t = $('targets'); const c = t.classList.toggle('collapsed'); $('collapse').textContent = c ? '▸' : '▾'; $('collapse').setAttribute('aria-expanded', String(!c)) }
+  const states = ['peek', 'half', 'full']
+  $('handle').onclick = () => { const s = $('sheet'); s.dataset.state = states[(states.indexOf(s.dataset.state) + 1) % 3] }
+  $('gear').onclick = () => { $('drawer').hidden = false; $('gear').setAttribute('aria-expanded', 'true') }
+  $('drawer-close').onclick = () => { $('drawer').hidden = true; $('gear').setAttribute('aria-expanded', 'false') }
+  $('refresh').onclick = () => { start = Date.now(); document.querySelectorAll('.ago').forEach(a => a.dataset.base = 0); tick() }
+
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+    $('stage').classList.toggle('mobile', b.dataset.view === 'mobile')
+    document.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', String(x === b)))
+  })
+}
+let start = Date.now()
+function tick() {
+  const s = Math.floor((Date.now() - start) / 1000)
+  document.querySelectorAll('.ago').forEach(a => { a.textContent = `${Number(a.dataset.base) + s} s` })
+}
+
+render(); wire(); setInterval(tick, 1000)
+if (location.hash === '#mobile') document.querySelector('[data-view="mobile"]').click()
+</script>
+</body>
+</html>
