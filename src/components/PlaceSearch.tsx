@@ -42,6 +42,7 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const controllerRef = useRef<AbortController | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const ensureIndex = () => {
     if (indexState === 'loading' || indexState === 'ready') return
@@ -97,6 +98,8 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
   }
 
   const onChange = (value: string) => {
+    // A running Find belongs to the old text; its results must not replace the new suggestions.
+    controllerRef.current?.abort()
     ensureIndex()
     setQuery(value)
     setAddressOptions(null)
@@ -182,6 +185,8 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
       setAddressOptions(found)
       setOpen(true)
       setActiveIndex(0)
+      // After a click or tap on Find, return focus so arrows/Enter work and blur closes the list.
+      inputRef.current?.focus()
       setStatus(`${found.length} ${found.length === 1 ? 'result' : 'results'} from OpenStreetMap. Choose one.`)
     } catch (error) {
       if (controller.signal.aborted) return
@@ -195,6 +200,7 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
         <label htmlFor="place-search" className="sr-only">Find a place</label>
         <input
           id="place-search"
+          ref={inputRef}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={expanded}

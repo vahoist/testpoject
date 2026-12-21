@@ -323,10 +323,31 @@ test('Find lists Nominatim results to choose from', async ({ page }) => {
   const results = page.getByRole('listbox', { name: 'Search results from OpenStreetMap' })
   await expect(results.getByRole('option')).toHaveCount(2)
   await expect(page.getByText('2 results from OpenStreetMap. Choose one.')).toBeVisible()
-  await search.press('ArrowDown')
-  await search.press('Enter')
+  await expect(search).toBeFocused() // focus returns from the Find button
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
   await expect(page.locator('footer')).toContainText('Selected point set to Хрещатик, Печерський район, Київ, Україна')
   expect(queries).toEqual(['Хрещатик 1|5'])
+})
+
+test('typing after Find drops the pending Nominatim results', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  await page.route('https://nominatim.openstreetmap.org/**', async route => {
+    await new Promise(resolve => setTimeout(resolve, 800))
+    await route.fulfill({
+      contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify([{ lat: '50.4473', lon: '30.5223', display_name: 'Хрещатик, Київ, Україна' }])
+    }).catch(() => undefined) // the page may have aborted the request already
+  })
+  await page.goto('./')
+  const search = page.getByRole('combobox', { name: 'Find a place' })
+  await search.fill('Хрещатик')
+  await page.getByRole('button', { name: 'Find' }).click()
+  await search.fill('Харків')
+  await expect(page.getByRole('listbox', { name: 'Settlement suggestions' })).toBeVisible()
+  await page.waitForTimeout(1200)
+  await expect(page.getByRole('listbox', { name: 'Settlement suggestions' })).toBeVisible()
+  await expect(page.getByText(/results? from OpenStreetMap/)).toHaveCount(0)
 })
 
 test('shows an explicit regional source failure without fabricated observations', async ({ page }) => {
