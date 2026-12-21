@@ -70,7 +70,7 @@ export function TargetsPanel({ rows, hasPoint, highlightId, onHighlight, onFocus
                       <span className="target-meta">{object.destination ? `→ ${object.destination} · ` : ''}{minutesAgo(object.observedAt, now)}</span>
                     </span>
                     <span className={`target-distance ${trend}`}>
-                      {row.distance !== null ? `${Math.round(row.distance)} km` : ''}{trend === 'closer' ? ' ↓' : trend === 'farther' ? ' ↑' : ''}
+                      {row.distance !== null ? `${Math.round(row.distance)} km` : row.overRussia ? 'over RU' : ''}{trend === 'closer' ? ' ↓' : trend === 'farther' ? ' ↑' : ''}
                     </span>
                   </button>
                 </li>

@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-21 (early-warning source research, #35)._
+_Last updated: 2026-12-21 (early-warning research and no distance over Russia, #35)._
 
 ## 1. What the app is
 
@@ -31,6 +31,8 @@ Two data layers, both shown on one map and in two tables:
 - Trajectories only along a source-provided `heading`; trends only for `locationKind: 'target'` with the same `id` and the same selected point.
 - Regional alerts are drawn as **whole oblast shapes** (whole oblast vs part of it), never as target positions.
   District/community alerts colour their parent oblast as "part"; nothing finer is drawn.
+- Objects positioned over Russia are shown but never get a distance, trend or "nearest" (owner decision, #35).
+  Crimea and other occupied areas count as Ukraine; seas are not Russia.
 - Never call mapa.ua `/nearby` or push endpoints: they would send the user's point to a third party. Distances are computed in the browser.
 - A failed fetch keeps the last valid data, marks it unavailable/stale, and never substitutes data.
 
@@ -43,6 +45,7 @@ src/
   lib/       distance (haversine) · geodesic (circle, destinationPoint) · trajectory · trends · freshness
              retry (bounded retry + poll backoff) · signals (AbortSignal fallbacks for old Safari) · snapshot (merge)
              regionAlerts (aggregate alerts per oblast: whole/part, air or other)
+             territory (isOverRussia: point-in-polygon on the Russia outline)
              placeSearch (offline settlement index: KMU-2010 transliteration, normalisation, ranking; lazy loader)
   hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
              trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
@@ -53,10 +56,12 @@ src/
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
              places.json (29,645 settlements: name, category, oblast, raion, centre, hromada only for repeated names;
              KATOTTG + OSM via ua-geo, ODbL; lazily loaded on first focus of the search field, ≈385 KB gzip, precached)
+             russia.geo.json (Russia west of 60°E, Natural Earth Ukrainian view, public domain; distance rule only, not drawn)
   config.ts  all user-facing limits/defaults
 scripts/     fetch-alert-snapshot.mjs + snapshot-lib.mjs (Actions) · verify-pages-output.mjs (dist checks incl. CSP)
              build-oblast-geojson.mjs (one-off: geoBoundaries UKR ADM1 → src/data/oblasts.geo.json)
              build-places.mjs (one-off: ua-geo katottg.csv at a pinned commit → src/data/places.json)
+             build-russia-outline.mjs (one-off: Natural Earth ne_10m_admin_0_countries_ukr → src/data/russia.geo.json)
 tests/       app.spec.ts (Playwright e2e, desktop + Pixel 7; mapa.ua and the snapshot are always mocked)
 docs/        PROJECT_STATE.md (this file) · UI_DESIGN.md (UI design, implemented) · ui-mockup.html (offline mockup, sample data)
              images/ (mockup screenshots; issues/ = expected-result mockups linked from GitHub issues) — not part of the build
@@ -113,7 +118,9 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
   ≈2 MB, close to Workbox's 2 MiB per-file limit only for the places chunk (≈1.47 MB raw).
 - **Early warning (#35):** research in [DATA_SOURCES.md](../DATA_SOURCES.md#research-air-objects-over-russian-territory-35-2026-12-21).
   No radar-grade source exists; the best candidate is mapa.ua `from_zone` (launch zone per object). Next: verify it
-  against live `/current`, then show launch zones. Telegram parsing, ADS-B, AIS are not recommended.
+  against live `/current`, then show launch zones. ADS-B, AIS are not recommended. Owner also wants to see what happens
+  over Russia: Russian-side channels/maps report Ukrainian drones by region only, with no API; a region-level Russia
+  layer via an Actions snapshot of chosen Telegram sources is possible (owner picks sources).
 - PWA icon is a single SVG; PNG icons (192/512) would improve install prompts on some platforms.
 
 ## 7. Decision log
@@ -131,3 +138,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-20 | Map-first layout shipped (steps B–D); oblast shapes from geoBoundaries (OSM, ODbL 1.0) | Matches the approved mockup; licence verified, attribution in the footer |
 | 2026-12-21 | Suggestions from a bundled list of all settlements (KATOTTG + OSM via ua-geo), not a typeahead service | Owner chose all settlements; Nominatim forbids autocomplete; no key, no new host, works offline |
 | 2026-12-21 | Search is an ARIA combobox; Find lists up to 5 Nominatim results instead of taking the first | #29; same-named villages need a choice, and Find stays a single user-triggered request |
+| 2026-12-21 | Objects over Russia get no distance; Russia outline from Natural Earth (Ukrainian view) | Owner wants to see events over Russia without them affecting distances (#35) |
