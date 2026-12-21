@@ -123,6 +123,22 @@ personal data; a bot cannot read channels it does not administer); (b) a parser 
 points, like the oblast-centre markers; and (c) the channel authors' consent to redistribute. Mis-parsing would break the
 "never invent" rule. **Not recommended now.**
 
+### 4. Russian-side maps and channels
+
+They exist and are popular, but they track **Ukrainian drones over Russia**, not Russian launches toward Ukraine:
+
+| Source | Content | Origin |
+| --- | --- | --- |
+| "Радар" Telegram network (main channel ≈1.2 M subscribers, [regional channels](https://www.e1.ru/text/world/2026/05/06/76404689/)), [@radar_plus_bpla](https://t.me/s/radar_plus_bpla) | "Опасность по БПЛА" by Russian region, waves heading to Moscow | Anonymous; often ahead of officials |
+| [kartabpla.ru](https://kartabpla.ru/), [bpla911.com](https://bpla911.com/), [npz-tactical-map](https://npz-tactical-map.vercel.app/karta-bpla), "Карта БПЛА — радар онлайн" app | Map of drone/missile danger by region, airport restrictions; one-source / two-source / official status | Governors, МЧС, open sources; no API found |
+| Official: "Говорит Росавиация", regional governors, МЧС, Radar.NF (Народный фронт) | Airspace restrictions ("Ковёр"), drone danger | Official |
+
+Russian sources do not report their own launches in real time: launch sites and the take-off of strategic aviation are
+military information, and Russian regions fine people for posting strike information, with a bill for up to five years
+in prison in progress ([Irish Times](https://www.irishtimes.com/world/europe/2026/11/27/russia-to-criminalise-sharing-information-about-ukrainian-strikes/),
+[Meduza](https://meduza.io/en/news/2026/12/14/days-after-putin-balked-at-jailing-people-for-posting-footage-of-ukrainian-drone-strikes-russian-lawmakers-reportedly-put-off-a-bill-that-would-do-just-that-with-prison-terms-of-up-to-five-years)).
+Launch videos posted by Russian military bloggers appear only after the fact. **Not useful for #35.**
+
 ### Recommendation
 
 1. Use mapa.ua `from_zone`: show "launched from: Kursk region / Black Sea / Engels (strategic aviation) …" in the
