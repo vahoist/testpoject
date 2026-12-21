@@ -60,6 +60,15 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .search-row { display: flex; gap: 6px; }
 .search-row input { flex: 1; min-width: 0; min-height: 40px; border: 1px solid #8fa1b3; border-radius: 6px; padding: 6px 10px; }
 .search-status { margin: 6px 2px 0; color: var(--muted); font-size: 0.82rem; }
+/* Suggestions open inside the search card, above the other overlays. */
+.overlay.search-overlay { z-index: 1050; }
+.place-listbox { list-style: none; margin: 6px 0 0; padding: 4px 0 0; border-top: 1px solid var(--line); max-height: min(50vh, 380px); overflow-y: auto; overscroll-behavior: contain; }
+.place-listbox[hidden] { display: none; }
+.place-option { display: grid; gap: 1px; min-height: 44px; align-content: center; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+.place-option[aria-selected="true"] { background: #e3eefa; outline: 2px solid var(--blue); outline-offset: -2px; }
+.place-title { font-weight: 700; overflow-wrap: anywhere; }
+.place-latin { font-weight: 400; color: var(--muted); }
+.place-detail { color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
 
 .gear-button { display: none; }
 .controls-overlay { top: 140px; left: 12px; width: 250px; max-height: calc(100% - 330px); min-height: 0; overflow: auto; }
@@ -174,6 +183,7 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   .warning-banner { padding: 4px 10px; font-size: 0.76rem; }
   .map-shell { height: max(600px, calc(100svh - var(--header-h) - 40px)); }
   .search-overlay { top: 8px; left: 8px; width: calc(100% - 16px); }
+  .search-row input { font-size: 16px; } /* avoids iOS zoom on focus */
   .btn-text { display: none; }
   .status-line-overlay { display: block; top: 66px; left: 8px; right: 8px; }
   .status-line { border-radius: 999px; padding: 3px 12px; font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

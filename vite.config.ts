@@ -41,6 +41,8 @@ const COMMIT_SHA = process.env.GITHUB_SHA?.slice(0, 7) || 'local'
 
 export default defineConfig({
   base: BASE,
+  // The settlements list (src/data/places.json, ~1.4 MB, ~370 KB gzip) is one lazily loaded chunk by design.
+  build: { chunkSizeWarningLimit: 1500 },
   define: {
     __BUILD_TIME__: JSON.stringify(BUILD_TIME),
     __COMMIT_SHA__: JSON.stringify(COMMIT_SHA)

@@ -207,7 +207,9 @@ function App() {
           Map tiles and oblast shapes: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0;
           shapes via geoBoundaries). Air objects: <a href="https://mapa.ua/">mapa.ua</a> (approximate, open-source analysis).
           Regional alerts: <a href="https://github.com/PaulAnnekov/uasiren">Siren</a> / UkraineAlarm.
-          Place search text is sent to OpenStreetMap Nominatim.
+          Settlements: KATOTTG register, centre points © OpenStreetMap contributors (ODbL 1.0) via
+          {' '}<a href="https://github.com/alexbabintsev/ua-geo">ua-geo</a>. Suggestions are computed on your device;
+          the search text is sent to OpenStreetMap Nominatim only when you press Find.
         </p>
         <p className="sr-only" aria-live="polite">{pointAnnouncement}</p>
         <p className="sr-only" aria-live="polite">{air.announcement}</p>

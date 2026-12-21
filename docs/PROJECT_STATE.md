@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-21 (settlements list for place-search suggestions, #36)._
+_Last updated: 2026-12-21 (place suggestions while typing, #29)._
 
 ## 1. What the app is
 
@@ -43,15 +43,16 @@ src/
   lib/       distance (haversine) · geodesic (circle, destinationPoint) · trajectory · trends · freshness
              retry (bounded retry + poll backoff) · signals (AbortSignal fallbacks for old Safari) · snapshot (merge)
              regionAlerts (aggregate alerts per oblast: whole/part, air or other)
+             placeSearch (offline settlement index: KMU-2010 transliteration, normalisation, ranking; lazy loader)
   hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
              trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
   components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
              PointChip (selected point: radius on/off + km field, clear)
-             Legend · AirIcon · PlaceSearch (Nominatim + Refresh) · symbols (SVG icon set, tones) · format
+             Legend · AirIcon · PlaceSearch (ARIA combobox: local suggestions, Find → Nominatim list, Refresh) · symbols (SVG icon set, tones) · format
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
-             places.json (29,645 settlements: name, category, oblast, raion, centre; KATOTTG + OSM via ua-geo, ODbL;
-             not used by the UI yet, for #29 suggestions; load it lazily)
+             places.json (29,645 settlements: name, category, oblast, raion, centre, hromada only for repeated names;
+             KATOTTG + OSM via ua-geo, ODbL; lazily loaded on first focus of the search field, ≈385 KB gzip, precached)
   config.ts  all user-facing limits/defaults
 scripts/     fetch-alert-snapshot.mjs + snapshot-lib.mjs (Actions) · verify-pages-output.mjs (dist checks incl. CSP)
              build-oblast-geojson.mjs (one-off: geoBoundaries UKR ADM1 → src/data/oblasts.geo.json)
@@ -107,8 +108,9 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 - `/current` is ~200 KB per poll (trails included); at 15 s that is ~50 MB/hour per visible tab. Polling pauses when hidden.
 - Dependabot: one grouped PR per ecosystem per month, majors ignored. ESLint 10 and TypeScript 7 were blocked by peer
   ranges of `eslint-plugin-react-hooks@5` and `typescript-eslint@8`; upgrade manually when those support them.
-- **Place-search suggestions (#29):** use `src/data/places.json` (≈1.4 MB, ≈370 KB gzip) loaded with dynamic `import()`
-  on first focus; show raion + oblast (3,433 names repeat); Nominatim only on Find (its policy forbids autocomplete).
+- **Place search:** suggestions cover settlements only (no streets/landmarks, no Russian spellings such as "Харьков";
+  Find covers those). Refresh `places.json` with `scripts/build-places.mjs` about yearly (renamings). The PWA precache is
+  ≈2 MB, close to Workbox's 2 MiB per-file limit only for the places chunk (≈1.47 MB raw).
 - PWA icon is a single SVG; PNG icons (192/512) would improve install prompts on some platforms.
 
 ## 7. Decision log
@@ -125,3 +127,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-20 | Next UI: remove the regional-alerts table; coloured oblast polygons instead | Owner decision; accessible list via the alerts chip |
 | 2026-12-20 | Map-first layout shipped (steps B–D); oblast shapes from geoBoundaries (OSM, ODbL 1.0) | Matches the approved mockup; licence verified, attribution in the footer |
 | 2026-12-21 | Suggestions from a bundled list of all settlements (KATOTTG + OSM via ua-geo), not a typeahead service | Owner chose all settlements; Nominatim forbids autocomplete; no key, no new host, works offline |
+| 2026-12-21 | Search is an ARIA combobox; Find lists up to 5 Nominatim results instead of taking the first | #29; same-named villages need a choice, and Find stays a single user-triggered request |

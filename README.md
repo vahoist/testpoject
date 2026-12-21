@@ -21,7 +21,9 @@ A public Progressive Web App showing approximate air objects (drones, missiles, 
   faded amber 15–60 min); shot-down, lost and hit objects in grey (can be hidden); source trails; counters per status
 - **Regional alerts** as coloured oblast shapes: whole oblast vs part of it (district/community alerts), other alert
   types (artillery, urban combat, …) dashed; the "Alerts: N oblasts" chip opens an accessible list
-- Manual point selection, place search (Nominatim), and clear/change controls
+- Manual point selection and clear/change controls
+- Place search: suggestions while typing from a built-in list of all 29,645 Ukrainian settlements (works offline,
+  nothing is sent while typing; keyboard and screen-reader friendly), and **Find** for addresses via Nominatim (up to 5 results to choose from)
 - Geodesic selected-point radius circle (10–1000 km): toggle it and type the radius right in the point chip on the
   map; persisted; optional kilometre scale
 - Sorting by distance to the selected point or by type
@@ -117,7 +119,8 @@ shell loads and shows an "offline" status; stale or unavailable alert data is ne
 - No analytics or personal-data collection; no API keys are used or committed
 - Strict Content-Security-Policy in the production build (scripts from self only; network only to OSM tiles, Nominatim
   and mapa.ua)
-- Place searches are sent to public Nominatim/OpenStreetMap and are subject to Nominatim usage terms
+- Place-search text is sent to public Nominatim/OpenStreetMap only when **Find** is pressed (Nominatim forbids autocomplete);
+  suggestions while typing are computed in the browser
 - Map tiles are requested from OpenStreetMap
 - Your browser requests `https://mapa.ua/api/v1/current` (mapa.ua sees your IP address, like any website; no location,
   cookies or referrer are sent). Regional alerts are fetched by GitHub Actions, not by your browser.

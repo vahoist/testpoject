@@ -264,6 +264,71 @@ test('sets the radius of the circle from the selected-point chip', async ({ page
   await expect(page.getByRole('spinbutton', { name: /Radius in km/ })).toBeDisabled()
 })
 
+test('suggests settlements while typing without sending the text anywhere', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  const nominatimCalls: string[] = []
+  await page.route('https://nominatim.openstreetmap.org/**', route => {
+    nominatimCalls.push(route.request().url())
+    return route.abort()
+  })
+  await page.goto('./')
+  const search = page.getByRole('combobox', { name: 'Find a place' })
+  await search.fill('Харк')
+  const list = page.getByRole('listbox', { name: 'Settlement suggestions' })
+  await expect(list).toBeVisible()
+  await expect(list.getByRole('option').first()).toContainText('Харків')
+  await expect(list.getByRole('option').first()).toContainText('city · Харківський р-н, Харківська обл.')
+  await search.press('ArrowDown')
+  await expect(search).toHaveAttribute('aria-activedescendant', /.+/)
+  await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true')
+  await search.press('Enter')
+  await expect(list).toBeHidden()
+  await expect(search).toHaveValue('Харків')
+  await expect(page.locator('.point-chip')).toBeVisible()
+  await expect(page.locator('footer')).toContainText('Selected point set to Харків, Харківський р-н, Харківська обл.')
+  // Latin input, a repeated village name narrowed by oblast, and mouse/touch selection.
+  await search.fill('ivanivka, odes')
+  await expect(list.getByRole('option').first()).toContainText('Одеська обл.')
+  await list.getByRole('option').first().click()
+  await expect(search).toHaveValue('Іванівка')
+  // Escape closes the list; unknown text points to Find.
+  await search.fill('Од')
+  await expect(list).toBeVisible()
+  await search.press('Escape')
+  await expect(list).toBeHidden()
+  await search.fill('Qqqzzz')
+  await expect(page.getByText('No settlement matches. Press Find to search addresses.')).toBeVisible()
+  expect(nominatimCalls).toEqual([])
+})
+
+test('Find lists Nominatim results to choose from', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  const queries: string[] = []
+  await page.route('https://nominatim.openstreetmap.org/**', route => {
+    const url = new URL(route.request().url())
+    queries.push(`${url.searchParams.get('q')}|${url.searchParams.get('limit')}`)
+    return route.fulfill({
+      contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify([
+        { lat: '50.4473', lon: '30.5223', display_name: 'Хрещатик, Київ, Україна' },
+        { lat: '50.45', lon: '30.52', display_name: 'Хрещатик, Печерський район, Київ, Україна' },
+        { lat: 'bad', lon: '30', display_name: 'Invalid' }
+      ])
+    })
+  })
+  await page.goto('./')
+  const search = page.getByRole('combobox', { name: 'Find a place' })
+  await search.fill('Хрещатик 1')
+  await page.getByRole('button', { name: 'Find' }).click()
+  const results = page.getByRole('listbox', { name: 'Search results from OpenStreetMap' })
+  await expect(results.getByRole('option')).toHaveCount(2)
+  await expect(page.getByText('2 results from OpenStreetMap. Choose one.')).toBeVisible()
+  await search.press('ArrowDown')
+  await search.press('Enter')
+  await expect(page.locator('footer')).toContainText('Selected point set to Хрещатик, Печерський район, Київ, Україна')
+  expect(queries).toEqual(['Хрещатик 1|5'])
+})
+
 test('shows an explicit regional source failure without fabricated observations', async ({ page }) => {
   await serveSnapshot(page, { version: 2, fetchedAt: null, lastAttemptAt: new Date().toISOString(), error: 'HTTP 502', records: null })
   await page.goto('./')
