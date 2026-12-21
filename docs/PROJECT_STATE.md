@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-21 (place suggestions while typing, #29)._
+_Last updated: 2026-12-21 (early-warning source research, #35)._
 
 ## 1. What the app is
 
@@ -111,6 +111,9 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 - **Place search:** suggestions cover settlements only (no streets/landmarks, no Russian spellings such as "Харьков";
   Find covers those). Refresh `places.json` with `scripts/build-places.mjs` about yearly (renamings). The PWA precache is
   ≈2 MB, close to Workbox's 2 MiB per-file limit only for the places chunk (≈1.47 MB raw).
+- **Early warning (#35):** research in [DATA_SOURCES.md](../DATA_SOURCES.md#research-air-objects-over-russian-territory-35-2026-12-21).
+  No radar-grade source exists; the best candidate is mapa.ua `from_zone` (launch zone per object). Next: verify it
+  against live `/current`, then show launch zones. Telegram parsing, ADS-B, AIS are not recommended.
 - PWA icon is a single SVG; PNG icons (192/512) would improve install prompts on some platforms.
 
 ## 7. Decision log
