@@ -82,7 +82,7 @@ The `ua-geo` code itself is MIT; the data has separate ODbL/official open-data t
 ## Settlements for place-search suggestions
 
 `src/data/places.json` lists 29,645 Ukrainian settlements (462 cities, 1,975 selyshche, 27,208 villages) with their raion,
-oblast and a centre point, for search-as-you-type suggestions (#29; research in #36). It is built once by
+oblast and a centre point (plus the hromada for the 2,868 settlements whose name repeats inside their raion), for search-as-you-type suggestions (#29; research in #36). It is built once by
 `scripts/build-places.mjs` from [ua-geo](https://github.com/alexbabintsev/ua-geo) `data/out/katottg.csv` at commit
 `d37d5e9` (checked 2026-12-21).
 
@@ -102,7 +102,7 @@ oblast and a centre point, for search-as-you-type suggestions (#29; research in 
 - Nominatim public search: https://nominatim.openstreetmap.org/
 - Policy: https://operations.osmfoundation.org/policies/nominatim/
 
-Search queries are sent to Nominatim only after the user submits the place-search form. Selected map coordinates are not sent.
+Search text is sent to Nominatim only when the user presses Find (one request, `limit=5`, results listed to choose from). Suggestions while typing come from the local settlements list above, because the policy forbids autocomplete. Selected map coordinates are not sent.
 
 ## Hosting
 
