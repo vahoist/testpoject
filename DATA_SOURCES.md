@@ -79,6 +79,19 @@ Oblast polygons come from [geoBoundaries](https://www.geoboundaries.org/) UKR AD
 
 The `ua-geo` code itself is MIT; the data has separate ODbL/official open-data terms.
 
+## Settlements for place-search suggestions
+
+`src/data/places.json` lists 29,645 Ukrainian settlements (462 cities, 1,975 selyshche, 27,208 villages) with their raion,
+oblast and a centre point, for search-as-you-type suggestions (#29; research in #36). It is built once by
+`scripts/build-places.mjs` from [ua-geo](https://github.com/alexbabintsev/ua-geo) `data/out/katottg.csv` at commit
+`d37d5e9` (checked 2026-12-21).
+
+- Names and hierarchy: the official KATOTTG register (Ministry for Communities and Territories Development of Ukraine), Ukrainian only
+- Centre points: OpenStreetMap via ua-geo, **ODbL 1.0** (© OpenStreetMap contributors); the derived list is shared under the same licence
+- 58 register entries without coordinates (almost all in Crimea) are left out; nothing is guessed
+- Points are polygon centres or single OSM nodes: good for choosing a reference point, not exact addresses
+- The public Nominatim server forbids autocomplete, so suggestions come only from this local list; nothing is sent while typing
+
 ## Map tiles
 
 - OpenStreetMap standard tiles: https://www.openstreetmap.org/copyright

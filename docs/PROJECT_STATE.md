@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-20 (radius control in the selected-point chip, after UI redesign steps B–D)._
+_Last updated: 2026-12-21 (settlements list for place-search suggestions, #36)._
 
 ## 1. What the app is
 
@@ -50,9 +50,12 @@ src/
              PointChip (selected point: radius on/off + km field, clear)
              Legend · AirIcon · PlaceSearch (Nominatim + Refresh) · symbols (SVG icon set, tones) · format
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
+             places.json (29,645 settlements: name, category, oblast, raion, centre; KATOTTG + OSM via ua-geo, ODbL;
+             not used by the UI yet, for #29 suggestions; load it lazily)
   config.ts  all user-facing limits/defaults
 scripts/     fetch-alert-snapshot.mjs + snapshot-lib.mjs (Actions) · verify-pages-output.mjs (dist checks incl. CSP)
              build-oblast-geojson.mjs (one-off: geoBoundaries UKR ADM1 → src/data/oblasts.geo.json)
+             build-places.mjs (one-off: ua-geo katottg.csv at a pinned commit → src/data/places.json)
 tests/       app.spec.ts (Playwright e2e, desktop + Pixel 7; mapa.ua and the snapshot are always mocked)
 docs/        PROJECT_STATE.md (this file) · UI_DESIGN.md (UI design, implemented) · ui-mockup.html (offline mockup, sample data)
              images/ (mockup screenshots; issues/ = expected-result mockups linked from GitHub issues) — not part of the build
@@ -104,6 +107,8 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 - `/current` is ~200 KB per poll (trails included); at 15 s that is ~50 MB/hour per visible tab. Polling pauses when hidden.
 - Dependabot: one grouped PR per ecosystem per month, majors ignored. ESLint 10 and TypeScript 7 were blocked by peer
   ranges of `eslint-plugin-react-hooks@5` and `typescript-eslint@8`; upgrade manually when those support them.
+- **Place-search suggestions (#29):** use `src/data/places.json` (≈1.4 MB, ≈370 KB gzip) loaded with dynamic `import()`
+  on first focus; show raion + oblast (3,433 names repeat); Nominatim only on Find (its policy forbids autocomplete).
 - PWA icon is a single SVG; PNG icons (192/512) would improve install prompts on some platforms.
 
 ## 7. Decision log
@@ -119,3 +124,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-20 | Last hour incl. grey shot-down/lost; colour = report age (step A shipped) | Owner decision; supersedes the "only active" row |
 | 2026-12-20 | Next UI: remove the regional-alerts table; coloured oblast polygons instead | Owner decision; accessible list via the alerts chip |
 | 2026-12-20 | Map-first layout shipped (steps B–D); oblast shapes from geoBoundaries (OSM, ODbL 1.0) | Matches the approved mockup; licence verified, attribution in the footer |
+| 2026-12-21 | Suggestions from a bundled list of all settlements (KATOTTG + OSM via ua-geo), not a typeahead service | Owner chose all settlements; Nominatim forbids autocomplete; no key, no new host, works offline |
