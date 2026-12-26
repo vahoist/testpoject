@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-26 (mobile layout without overlaps, #33)._
+_Last updated: 2026-12-26 (place search: identical rows, Find keeps suggestions, #41)._
 
 ## 1. What the app is
 
@@ -50,7 +50,7 @@ src/
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
              PointChip (selected point: radius on/off + km field, clear)
              Disclaimer (approximate-data note; collapsed to one line on phones)
-             Legend · AirIcon · PlaceSearch (ARIA combobox: local suggestions, Find → Nominatim list, Refresh) · symbols (SVG icon set, tones) · format
+             Legend · AirIcon · PlaceSearch (ARIA combobox: local suggestions, Find → settlements + Nominatim list, Refresh) · symbols (SVG icon set, tones) · format
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
              places.json (29,645 settlements: name, category, oblast, raion, centre, hromada only for repeated names;
              KATOTTG + OSM via ua-geo, ODbL; lazily loaded on first focus of the search field, ≈385 KB gzip, precached)
@@ -114,7 +114,9 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 - Dependabot: one grouped PR per ecosystem per month, majors ignored. ESLint 10 and TypeScript 7 were blocked by peer
   ranges of `eslint-plugin-react-hooks@5` and `typescript-eslint@8`; upgrade manually when those support them.
 - **Place search:** suggestions cover settlements only (no streets/landmarks, no Russian spellings such as "Харьков";
-  Find covers those). Refresh `places.json` with `scripts/build-places.mjs` about yearly (renamings). The PWA precache is
+  Find covers those). 117 groups of settlements share name, category, raion and hromada (real, e.g. two Білоусове in
+  Великоолександрівська громада); the list then shows their coordinates. Nominatim matches whole words, so Find with a
+  partial name returns loose matches: they are listed under the settlements, never instead of them. Refresh `places.json` with `scripts/build-places.mjs` about yearly (renamings). The PWA precache is
   ≈2 MB, close to Workbox's 2 MiB per-file limit only for the places chunk (≈1.47 MB raw).
 - PWA icon is a single SVG; PNG icons (192/512) would improve install prompts on some platforms.
 
@@ -134,3 +136,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-21 | Suggestions from a bundled list of all settlements (KATOTTG + OSM via ua-geo), not a typeahead service | Owner chose all settlements; Nominatim forbids autocomplete; no key, no new host, works offline |
 | 2026-12-21 | Search is an ARIA combobox; Find lists up to 5 Nominatim results instead of taking the first | #29; same-named villages need a choice, and Find stays a single user-triggered request |
 | 2026-12-26 | Phones: one-line header, collapsed disclaimer, short status line (deploy time in the ⚙ drawer on portrait phones) | #33; mockup in the issue, overlaps checked by bounding boxes in e2e |
+| 2026-12-26 | Find lists the settlement suggestions first, then Nominatim results (duplicates within 2 km dropped); identical rows show coordinates | #41; Find with a partial name replaced good suggestions with one unrelated OSM hit |
