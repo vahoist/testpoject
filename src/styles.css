@@ -246,8 +246,9 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   td::before { content: attr(data-label); content: attr(data-label) / ""; font-weight: 700; color: #46525e; }
 }
 
-/* Very narrow phones: the deploy time moves out of the status line (it is also in the ⚙ drawer). */
-@media (max-width: 400px) {
+/* Phones in portrait: the deploy time moves out of the status line (it is in the ⚙ drawer), so the line fits
+   whatever the system font. */
+@media (max-width: 480px) {
   .status-deploy { display: none; }
 }
 
