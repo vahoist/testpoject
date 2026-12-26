@@ -55,6 +55,12 @@ function visibleText(page: Page, text: string | RegExp) {
   return page.getByText(text).filter({ visible: true }).first()
 }
 
+/** Source status: "Air objects: Live" in the desktop card, "Air: Live 3 s" in the one-line mobile status. */
+function sourceStatus(page: Page, source: 'Air objects' | 'Regional alerts', status: string) {
+  const short = source === 'Air objects' ? 'Air' : 'Regions'
+  return visibleText(page, new RegExp(`^(${source}|${short}): ${status}`))
+}
+
 /** Layers/settings sit on the map on desktop and in the ⚙ drawer on small screens. */
 async function openControls(page: Page) {
   const gear = page.getByRole('button', { name: 'Layers, settings and legend' })
@@ -80,9 +86,11 @@ test('shows the map-first layout with search, refresh, status and deploy info', 
   await expect(page.getByText('Approximate data — not official.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Find' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Refresh all sources now' })).toBeVisible()
-  await expect(visibleText(page, 'Regional alerts: Live')).toBeVisible()
-  await expect(visibleText(page, 'Air objects: Live')).toBeVisible()
-  await expect(visibleText(page, /Deployed \d{2}/)).toBeVisible()
+  await expect(sourceStatus(page, 'Regional alerts', 'Live')).toBeVisible()
+  await expect(sourceStatus(page, 'Air objects', 'Live')).toBeVisible()
+  // Deploy time: in the status card on desktop, in the ⚙ drawer on phones.
+  await openControls(page)
+  await expect(visibleText(page, /Deployed \d{4}-\d{2}-\d{2}/)).toBeVisible()
   // The regional-alerts table is gone; the full air-object table follows the map.
   await expect(page.getByRole('heading', { name: 'Air objects (approximate)' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /^Targets \(0\)/ })).toBeVisible()
@@ -215,7 +223,7 @@ test('reports a mapa.ua failure without fabricating objects', async ({ page }) =
   await page.route(MAPA, route => route.fulfill({ status: 403, contentType: 'text/html', body: '<html>challenge</html>' }))
   await page.goto('./')
   await expect(page.getByText('mapa.ua unavailable:', { exact: false })).toBeVisible()
-  await expect(visibleText(page, 'Air objects: Unavailable')).toBeVisible()
+  await expect(sourceStatus(page, 'Air objects', 'Unavailable')).toBeVisible()
   await expect(page.locator('.air-icon')).toHaveCount(0)
   // Regional alerts keep working independently.
   await expect(page.getByRole('button', { name: /Alerts: 2 oblasts/ })).toBeVisible()
@@ -353,7 +361,7 @@ test('typing after Find drops the pending Nominatim results', async ({ page }) =
 test('shows an explicit regional source failure without fabricated observations', async ({ page }) => {
   await serveSnapshot(page, { version: 2, fetchedAt: null, lastAttemptAt: new Date().toISOString(), error: 'HTTP 502', records: null })
   await page.goto('./')
-  await expect(visibleText(page, /Regional alerts: Unavailable/)).toBeVisible()
+  await expect(sourceStatus(page, 'Regional alerts', 'Unavailable')).toBeVisible()
   await page.getByRole('button', { name: /Alerts: unavailable/ }).click()
   await expect(page.getByText('No current regional alert data is available from the source.')).toBeVisible()
   await expect(page.locator('path.region-area')).toHaveCount(0)
@@ -363,7 +371,7 @@ test('marks an old snapshot as stale instead of live', async ({ page }) => {
   const old = new Date(Date.now() - 60 * 60 * 1000).toISOString()
   await serveSnapshot(page, snapshot({ fetchedAt: old, lastAttemptAt: old }))
   await page.goto('./')
-  await expect(visibleText(page, 'Regional alerts: Stale')).toBeVisible()
+  await expect(sourceStatus(page, 'Regional alerts', 'Stale')).toBeVisible()
   await expect(page.getByRole('button', { name: /Alerts: 2 oblasts \(stale\)/ })).toBeVisible()
   await expect(page.locator('path.region-stale')).toHaveCount(2)
 })
@@ -375,7 +383,7 @@ test('keeps last valid data visible when a later refresh fails', async ({ page }
   await page.unroute(SNAPSHOT)
   await page.route(SNAPSHOT, route => route.fulfill({ status: 404, body: 'not found' }))
   await page.getByRole('button', { name: 'Refresh all sources now' }).click()
-  await expect(visibleText(page, 'Regional alerts: Unavailable')).toBeVisible()
+  await expect(sourceStatus(page, 'Regional alerts', 'Unavailable')).toBeVisible()
   await expect(page.locator('path.region-area')).toHaveCount(2)
   await expect(page.getByRole('button', { name: /Alerts: 2 oblasts/ })).toBeVisible()
 })
@@ -383,7 +391,7 @@ test('keeps last valid data visible when a later refresh fails', async ({ page }
 test('shows offline status when the network drops', async ({ page, context }) => {
   await serveSnapshot(page, snapshot())
   await page.goto('./')
-  await expect(visibleText(page, 'Regional alerts: Live')).toBeVisible()
+  await expect(sourceStatus(page, 'Regional alerts', 'Live')).toBeVisible()
   await context.setOffline(true)
   await expect(page.getByText('You are offline', { exact: false })).toBeVisible()
   await context.setOffline(false)
@@ -404,6 +412,73 @@ test('mobile: target list is a bottom sheet and settings open in a drawer', asyn
   await page.getByRole('button', { name: 'Close layers and settings' }).click()
   await expect(page.getByLabel('Trails')).toBeHidden()
 })
+
+/** Overlays that must never cover each other on phones (#33). */
+const MOBILE_OVERLAYS = {
+  search: '.search-overlay', status: '.status-line-overlay', gear: '.gear-button', point: '.point-chip',
+  zoom: '.leaflet-control-zoom', targets: '.targets-panel'
+}
+
+async function overlayOverlaps(page: Page) {
+  return page.evaluate(selectors => {
+    const boxes = Object.entries(selectors).flatMap(([name, selector]) => {
+      const element = document.querySelector(selector)
+      const box = element?.getBoundingClientRect()
+      return box && box.width > 0 && box.height > 0 ? [{ name, box }] : []
+    })
+    const overlaps: string[] = []
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => {
+      const width = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left)
+      const height = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
+      if (width > 1 && height > 1) overlaps.push(`${a.name} × ${b.name}`)
+    }))
+    const status = document.querySelector('.status-line')
+    return {
+      overlaps,
+      visible: boxes.map(entry => entry.name),
+      statusClipped: !!status && status.scrollWidth > status.clientWidth + 1,
+      horizontalScroll: document.documentElement.scrollWidth > window.innerWidth,
+      headerHeight: document.querySelector('.app-header')!.getBoundingClientRect().height
+    }
+  }, MOBILE_OVERLAYS)
+}
+
+for (const [width, height] of [[360, 640], [412, 915], [640, 360], [915, 412]]) {
+  test(`mobile ${width}×${height}: header fits one line and map overlays do not overlap`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'phone sizes only')
+    await page.setViewportSize({ width, height })
+    await serveSnapshot(page, snapshot({ fetchedAt: new Date(Date.now() - 20 * 60_000).toISOString() }))
+    await serveMapa(page, mapaBody([airObject(), airObject({ id: 102, lat: 48.5, lon: 35 })]))
+    await page.goto('./')
+    await expect(page.getByRole('heading', { name: 'Ukraine Air Alert Map' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Alerts: 2 oblasts \(stale\)/ })).toBeVisible()
+    await expect(page.locator('.target-row')).toHaveCount(2)
+    // Select a point near the left edge, away from the markers, so the point chip is shown too.
+    const map = page.locator('.leaflet-container')
+    const box = (await map.boundingBox())!
+    await map.click({ position: { x: box.width * 0.12, y: box.height * 0.42 } })
+    await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeVisible()
+
+    const layout = await overlayOverlaps(page)
+    expect(layout.visible).toEqual(expect.arrayContaining(['search', 'status', 'gear', 'point', 'zoom', 'targets']))
+    expect(layout.overlaps).toEqual([])
+    expect(layout.statusClipped).toBe(false)
+    expect(layout.horizontalScroll).toBe(false)
+    expect(layout.headerHeight).toBeLessThanOrEqual(56)
+
+    // The collapsed disclaimer keeps its first sentence and expands on demand.
+    await expect(page.getByText('Approximate data — not official.')).toBeVisible()
+    await expect(page.getByText(/Positions come from open-source reports/)).toBeHidden()
+    await page.getByRole('button', { name: 'Details' }).click()
+    await expect(page.getByText(/Positions come from open-source reports/)).toBeVisible()
+    expect((await overlayOverlaps(page)).overlaps).toEqual([])
+
+    // Touch targets of the map controls stay at least 44 px high.
+    for (const name of ['Find', 'Refresh all sources now', 'Layers, settings and legend']) {
+      expect((await page.getByRole('button', { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+  })
+}
 
 test.describe('service worker', () => {
   test.use({ serviceWorkers: 'allow' })

@@ -39,7 +39,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .alerts-list ul { margin: 6px 0; padding-left: 18px; }
 .alerts-list li { margin-bottom: 6px; }
 
-.warning-banner { margin: 0; border-left: 5px solid #f2c94c; background: #fff8dc; padding: 4px 14px; font-size: 0.82rem; }
+.warning-banner { display: flex; align-items: center; gap: 8px; margin: 0; border-left: 5px solid #f2c94c; background: #fff8dc; padding: 4px 14px; font-size: 0.82rem; }
+.warning-banner p { margin: 0; flex: 1; min-width: 0; }
+.banner-toggle { display: none; }
+.chip-short, .drawer-deploy { display: none; }
 .source-warning { margin: 0; background: #fee4e2; border-left: 4px solid #b42318; padding: 8px 12px; }
 .stale-warning { background: #fff3cd; border-left: 4px solid #a66f00; padding: 10px; }
 
@@ -174,19 +177,34 @@ tr.inactive-row td { color: #6b7785; }
 
 footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
 
-/* Small screens: search on top, ⚙ drawer for layers/settings/legend, targets as a bottom sheet. */
-@media (max-width: 760px) {
-  :root { --header-h: 84px; }
-  .app-header { padding: 6px 10px; }
-  .app-header h1 { font-size: 1.05rem; }
+/* Small screens (and short landscape phones): search on top, ⚙ drawer for layers/settings/legend, targets as a
+   bottom sheet. Overlay positions are fixed so that nothing overlaps; tests/app.spec.ts checks it (#33). */
+@media (max-width: 760px), (max-height: 500px) {
+  :root { --header-h: 52px; }
+  /* One header line: short title (the full one stays for screen readers), short alerts chip. */
+  .app-header { flex-wrap: nowrap; gap: 8px; padding: 6px 10px; }
+  .app-header h1 { margin: 0; font-size: 1.05rem; white-space: nowrap; }
+  .title-prefix { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .air-counters { flex-wrap: nowrap; }
+  .counter { white-space: nowrap; }
   .counter.tone-eliminated, .counter.tone-lost, .counter.tone-hit_target, .counter-note { display: none; }
-  .warning-banner { padding: 4px 10px; font-size: 0.76rem; }
+  .alerts-chip { flex: none; }
+  .alerts-chip > button { min-height: 40px; white-space: nowrap; }
+  .chip-long { display: none; }
+  .chip-short { display: inline; }
+  /* The disclaimer collapses to its first sentence; Details shows the rest. */
+  .warning-banner { padding: 0 4px 0 10px; font-size: 0.78rem; }
+  .warning-banner:not(.expanded) .banner-more { display: none; }
+  .banner-toggle { display: block; flex: none; min-width: 44px; border: 0; background: none; color: var(--blue); font-weight: 700; text-decoration: underline; padding: 0 8px; }
+  .drawer-deploy { display: block; margin: 0; padding: 8px 12px 12px; font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--line); }
   .map-shell { height: max(600px, calc(100svh - var(--header-h) - 40px)); }
-  .search-overlay { top: 8px; left: 8px; width: calc(100% - 16px); }
-  .search-row input { font-size: 16px; } /* avoids iOS zoom on focus */
+  .search-overlay { top: 8px; left: 8px; width: min(460px, calc(100% - 16px)); }
+  .search-row input { font-size: 16px; min-height: 44px; } /* 16 px avoids iOS zoom on focus */
+  .search-row .btn { min-height: 44px; }
   .btn-text { display: none; }
-  .status-line-overlay { display: block; top: 66px; left: 8px; right: 8px; }
+  .status-line-overlay { display: block; top: 66px; left: 8px; width: min(460px, calc(100% - 16px)); }
   .status-line { border-radius: 999px; padding: 3px 12px; font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-line .status-dot { margin-right: 4px; }
   .gear-button { display: grid; place-items: center; top: 100px; left: 8px; width: 44px; height: 44px; font-size: 1.3rem; color: var(--blue); }
   .map-shell .leaflet-top.leaflet-left { top: 146px; }
   .point-chip { top: 100px; bottom: auto; left: auto; right: 8px; transform: none; font-size: 0.78rem; gap: 6px; padding-left: 10px; }
@@ -221,6 +239,27 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   td.nowrap { white-space: normal; }
   /* Visible label only; "/ \"\"" hides it from assistive tech, which already announces the column header. */
   td::before { content: attr(data-label); content: attr(data-label) / ""; font-weight: 700; color: #46525e; }
+}
+
+/* Very narrow phones: the deploy time moves out of the status line (it is also in the ⚙ drawer). */
+@media (max-width: 400px) {
+  .status-deploy { display: none; }
+}
+
+/* Landscape phones: the map is short, so the target list becomes a side panel instead of a bottom sheet. */
+@media (max-height: 500px) and (orientation: landscape) {
+  /* Header + collapsed disclaimer (44 px) + map fill the screen. */
+  .map-shell { height: max(280px, calc(100svh - var(--header-h) - 44px)); }
+  .search-overlay, .status-line-overlay { width: min(420px, calc(100% - 340px)); }
+  .status-deploy { display: none; }
+  .targets-overlay { top: 8px; right: 8px; bottom: 8px; left: auto; width: 300px; }
+  .targets-panel { border-radius: 8px; }
+  .targets-panel[data-sheet] { height: auto; }
+  .sheet-handle { display: none; }
+  .targets-panel header { padding-top: 6px; }
+  .targets-panel .collapse { display: inline-block; }
+  .targets-panel.collapsed ul, .targets-panel.collapsed .targets-more { display: none; }
+  .point-chip { top: 100px; right: auto; left: 60px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -20,6 +20,12 @@ export function formatAgo(value: string | null, now = Date.now()): string {
   return minutes < 120 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`
 }
 
+/** formatAgo without "ago" ("12 s", "4 min", "2 h"), or "—" when unknown; for the one-line mobile status. */
+export function formatShortAgo(value: string | null, now = Date.now()): string {
+  const text = formatAgo(value, now)
+  return text === 'unknown' ? '—' : text.replace(/ ago$/, '')
+}
+
 /** "2026-12-20 14:50 UTC" for build/deploy times. */
 export function formatUtc(value: string): string {
   const date = new Date(value)
