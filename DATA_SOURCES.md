@@ -68,6 +68,113 @@ timestamp, stable identity, and direction, so it powers the target markers, dist
 
 `map.ukrainianalarm.com` could not be reached (DNS failure) and is not used.
 
+## Research: air objects over Russian territory (#35, 2026-12-21)
+
+Question: is there a public, legally usable source that reports threats **before** they cross into Ukraine (launches
+from Russian regions, occupied Crimea, the seas or Belarus; strategic-aviation and MiG-31K take-offs), so the map can
+warn earlier? Nothing below was contacted with any user or owner data.
+
+**Short answer:** no source has radar-grade positions over Russia. Every public "early" signal comes from Ukrainian
+monitoring Telegram channels and the Air Force, as short text such as "☄ Вихід Курськ" (launch from Kursk) or "Зліт МіГ-31К"
+(MiG-31K take-off). mapa.ua already turns those messages into structured data: `/current` objects carry a documented
+**`from_zone`** launch zone (for example Russian regions, Crimea, Black Sea, Caspian Sea, `engels` and `shaykivka`
+strategic-aviation bases, `mozyr` entry from Belarus). That is the cheapest and safest way to add early warning.
+
+### 1. APIs
+
+| Source | What it gives over Russia | Access / terms | Fit |
+| --- | --- | --- | --- |
+| [mapa.ua](https://mapa.ua/docs/) `/current` | `from_zone` launch zone per object; positions possibly outside Ukraine early in a flight (live check pending) | Already used; no key, CORS `*`; free key on request for large public use | **Best.** No new host, same data rules |
+| mapa.ua `/countries` | Counts and events of drones/missiles entering 29 EU/neighbour countries (`ts`, `cc`, `n`, `kind`) | Same | Context only, not early warning |
+| [UkraineAlarm](https://api.ukrainealarm.com/swagger/index.html) / Siren, [alerts.in.ua](https://alerts.in.ua/) | Ukrainian regions only (alert types `AIR`, `ARTILLERY`, …) | Key for the official APIs | No Russian data |
+| [nakordoni.eu air alerts](https://nakordoni.eu/api/v1/docs.md?product=air-alerts) | Objects near a point: distance/bearing only, never coordinates; 1–3 min delayed | Bearer key, quota plans | No: needs a key and the user's point |
+| [KONTUR](https://kontur.systems/en/faq/) | MiG-31K take-offs, ballistic launches "from Crimea or Russia" | Says it has a public API, but no public docs/terms found; paid tier (149 UAH/month) for extras | Ask the author before any use |
+| ADS-B: [adsb.fi](https://github.com/adsbfi/opendata/blob/main/README.md) (`/v2/mil`, 1 req/s, personal non-commercial), [adsb.lol](https://github.com/adsblol/api) (no key yet), [OpenSky](https://openskynetwork.github.io/opensky-api/rest.html) | Aircraft that transmit ADS-B | Free with limits | **No.** Russian bombers, MiG-31K and drones normally fly with transponders off |
+| AIS: [aisstream.io](https://aisstream.io/documentation) (free key, WebSocket) | Ships that transmit AIS | Free key (a secret, so needs a relay) | **No.** Black Sea Fleet missile carriers do not broadcast AIS |
+| NASA FIRMS, Sentinel imagery | Fires/heat, images | Free key; hours to days of delay | **No.** After the fact, not early warning |
+| NOTAMs (e.g. Russian missile-firing areas) | Planned closures | NOTAM services (terms not checked) | **No.** Indirect, not real time |
+
+### 2. Online maps (no reusable API found unless stated)
+
+| Map | Early-warning content | Data origin |
+| --- | --- | --- |
+| [mapa.ua](https://mapa.ua/) | Launch zones, objects with trails | Monitoring channels + Air Force reconciliation |
+| [KONTUR](https://kontur.systems/en/) | MiG-31K take-off and ballistic launch map | Regional monitoring channels; alerts from UkraineAlarm |
+| [war-monitor.org](https://war-monitor.org/en/) (map of the "monitor" channel) | Launch exits, ballistic threats | Its own channel |
+| [Air Alert app map](https://news.liga.net/en/war/news/a-map-showing-the-movement-of-russian-drones-and-missiles-has-appeared-in-the-air-alert-app) (Ajax) | Movement over Ukraine | Not stated |
+| [DroneRadar](https://dev.ua/en/news/droneradar-1796802467) | Targets over Ukraine; ballistics only after the Air Force or ≥4 channels confirm | Several channels, shows how many confirmed |
+| [shahmap.online](https://shahmap.online/en), [chaossignals.com](https://chaossignals.com/map/ukraine) | Targets over Ukraine only | Telegram parsing (chaossignals: 5 channels, every 15 min) |
+
+### 3. Telegram channels (public; the upstream of every map above)
+
+| Channel | Typical early-warning messages | Reliability |
+| --- | --- | --- |
+| [@kpszsu](https://t.me/kpszsu) — Air Force of Ukraine (official) | Tu-95MS/Tu-22M3/MiG-31K take-offs, ballistic threat, summaries | Official, slower, not per target |
+| [@war_monitor](https://t.me/s/war_monitor) — "monitor" | "☄ Вихід Курськ / Брянськ", missile types and counts | Volunteer, fast, sometimes preliminary |
+| [@eRadarrua](https://t.me/eRadarrua) — єРадар | Missiles, high-speed targets, drones | Volunteer |
+| [@vanek_nikolaev](https://t.me/vanek_nikolaev) — Николаевский Ванёк | Fast reports, focus on the south and the Black Sea | Run by the Mykolaiv governor's team |
+| [@deraketaua](https://t.me/s/deraketaua) — Де Ракета, [@monitoring_ua1](https://t.me/s/monitoring_ua1) | Aggregated launches and routes | Volunteer aggregators |
+| [Belaruski Hajun](https://amp.euroradio.fm/en/belarusian-hayun-announced-it-shutting-down) | Drones over Belarus | **Closed** after a security breach (early 2025); history only |
+
+Messages are free text with emoji markers, relative times, and launch areas in Ukrainian grammar; there are no
+coordinates. Using them directly would need: (a) the public web preview `t.me/s/<channel>` (no CORS, so a GitHub
+Actions or relay fetch; the cron here is already sparse), or the Telegram API with a user account (a phone number, i.e.
+personal data; a bot cannot read channels it does not administer); (b) a parser that maps area names to fixed reference
+points, like the oblast-centre markers; and (c) the channel authors' consent to redistribute. Mis-parsing would break the
+"never invent" rule. **Not recommended now.**
+
+### 4. Russian-side maps and channels (what is happening over Russia)
+
+They exist and are popular, but they report **Ukrainian drones and missiles over Russia**, region by region. They never
+report Russian launches toward Ukraine in real time: launch sites and bomber take-offs are military information, Russian
+regions fine people for posting strike information, and a bill with up to five years in prison is pending
+([Irish Times](https://www.irishtimes.com/world/europe/2026/11/27/russia-to-criminalise-sharing-information-about-ukrainian-strikes/),
+[Meduza](https://meduza.io/en/news/2026/12/14/days-after-putin-balked-at-jailing-people-for-posting-footage-of-ukrainian-drone-strikes-russian-lawmakers-reportedly-put-off-a-bill-that-would-do-just-that-with-prison-terms-of-up-to-five-years)).
+So they do not help early warning, but they can show **what is going on over Russia** (owner's goal, 2026-12-21).
+
+| Source | Content | Granularity | Access |
+| --- | --- | --- | --- |
+| "Радар" Telegram network (main channel ≈1.2 M subscribers, [regional channels](https://www.e1.ru/text/world/2026/05/06/76404689/)), [@radar_plus_bpla](https://t.me/s/radar_plus_bpla) | "Опасность по БПЛА", waves heading to Moscow | Region; sometimes "from Bryansk toward Kaluga" | Public web preview; anonymous, operators unknown (Russian media suspect it could be run from Ukraine) |
+| [kartabpla.ru](https://kartabpla.ru/) (+ app) | Drone/missile danger by region, all-clear, airport restrictions; each zone marked official / two sources / one source | Region | No API; terms not checked |
+| [bpla911.com](https://bpla911.com/) | Estimated drone tracks and direction, user sightings ("Я видел", "Слышу дрон") | Tracks and points, estimated | No API |
+| [npz-tactical-map](https://npz-tactical-map.vercel.app/karta-bpla) ("Топливный фронт РФ") | Danger by region, refinery strike reports | Region; 5–15 min delay | Embed only |
+| Official: "Говорит Росавиация", regional governors, МЧС, Russian MoD daily reports | Airport restrictions ("Ковёр"); "drones destroyed over Bryansk (12), Kursk (8)…" in time windows | Region, after the fact | Telegram; MoD counts are not independently verified |
+
+**Assessment.** None has an API or reuse terms. The only usable form is region level ("danger in Kursk oblast"), which
+fits the app's rule for regional alerts: colour a whole region, never invent a position. A Russia layer would need:
+1. Region shapes of Russia (geoBoundaries RUS ADM1 or Natural Earth, licence to check), drawn in a separate colour.
+2. A GitHub Actions job that reads the public web preview `t.me/s/<channel>` of one or two sources (for example
+   Rosaviatsia and one regional-alert channel), maps region names to shapes, and publishes a same-origin snapshot like
+   Siren. **Never from the browser**: the user's device must not contact Russian services (privacy; many Russian sites
+   are also blocked in Ukraine). The sparse cron means minutes of delay.
+3. The owner's choice of sources, since all are anonymous or Russian state channels; label them "Russian sources,
+   unverified".
+
+**Distance rule (owner decision, 2026-12-21).** Objects positioned over Russia are shown on the map and in the
+tables, but are never given a distance, a trend, or counted as "nearest". This is already implemented for mapa.ua objects
+(`src/lib/territory.ts`): a simplified Natural Earth outline of Russia (Ukrainian point of view, public domain, west of
+60°E, ≈3 km tolerance, `scripts/build-russia-outline.mjs`). Crimea and other occupied areas count as Ukraine; the
+Black Sea, the Sea of Azov and other countries are not Russia, so a target over the sea near Odesa still gets a
+distance. Points within a few kilometres of the border may fall either way.
+
+### 5. Critical review (2026-12-21)
+
+- `from_zone` and positions outside Ukraine are from the mapa.ua docs only; no live check yet (mapa.ua is not reachable
+  from the research environment). Confirm during an attack before building on it.
+- KONTUR's "public API" is claimed on its site; no docs or terms were found.
+- Telegram channel names and handles were taken from news articles and public previews; they change often.
+- Subscriber counts and "earlier than officials" claims come from Russian regional media, not measured.
+- Not checked: the terms of kartabpla.ru, bpla911.com and the Telegram preview for automated reading.
+
+### Recommendation
+
+1. **Early warning (Ukraine):** use mapa.ua `from_zone` ("launched from: Kursk region / Black Sea / Engels …") in
+   popups and tables after a live check. No new host or key.
+2. **Over Russia:** keep the distance rule above (done). If the owner wants a Russia layer, build it region-level from
+   an Actions snapshot of chosen Telegram sources, labelled unverified.
+3. Keep ADS-B, AIS, satellites and NOTAMs out: they do not see these threats in time.
+4. Ask KONTUR's author before any reuse of their API.
+
 ## Oblast shapes and reference names
 
 Oblast polygons come from [geoBoundaries](https://www.geoboundaries.org/) UKR ADM1 (gbOpen), derived from OpenStreetMap and licensed **ODbL 1.0** (attribution: © OpenStreetMap contributors, via geoBoundaries). `scripts/build-oblast-geojson.mjs` simplified them once into `src/data/oblasts.geo.json`, keyed by UkraineAlarm State ID. Districts and communities colour their parent oblast via the `/regions` tree. Oblast names and administrative-centre coordinates in `src/sources/regions.ts` are references only, not target locations.
@@ -91,6 +198,13 @@ oblast and a centre point (plus the hromada for the 2,868 settlements whose name
 - 58 register entries without coordinates (almost all in Crimea) are left out; nothing is guessed
 - Points are polygon centres or single OSM nodes: good for choosing a reference point, not exact addresses
 - The public Nominatim server forbids autocomplete, so suggestions come only from this local list; nothing is sent while typing
+
+## Russia outline (distance rule)
+
+`src/data/russia.geo.json` is a simplified outline of Russia west of 60°E, built once by `scripts/build-russia-outline.mjs`
+from [Natural Earth](https://www.naturalearthdata.com/) 1:10m Admin 0 countries, Ukrainian point of view
+(`ne_10m_admin_0_countries_ukr.geojson`, public domain). It is used only to keep objects over Russia out of distance
+calculations; it is not drawn.
 
 ## Map tiles
 

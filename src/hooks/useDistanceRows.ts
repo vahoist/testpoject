@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { TargetObservation } from '../types'
 import { haversineKm } from '../lib/distance'
+import { isOverRussia } from '../lib/territory'
 import { getTrend, type Trend } from '../lib/trends'
 import type { Point } from '../lib/geodesic'
 
@@ -10,6 +11,8 @@ export interface DistanceRow {
   target: TargetObservation
   distance: number | null
   trend: Trend
+  /** The source position is over Russia: shown on the map, but never given a distance (owner decision, #35). */
+  overRussia: boolean
 }
 
 interface History {
@@ -17,6 +20,11 @@ interface History {
   pointKey: string
   previous: Map<string, number>
   current: Map<string, number>
+}
+
+/** Whether a target has a source position over Russia (such objects are shown but never get a distance). */
+export function isTargetOverRussia(target: TargetObservation): boolean {
+  return target.latitude !== null && target.longitude !== null && isOverRussia(target.latitude, target.longitude)
 }
 
 export function sortRows(rows: DistanceRow[], sortMode: SortMode, hasPoint: boolean): DistanceRow[] {
@@ -36,7 +44,7 @@ export function sortRows(rows: DistanceRow[], sortMode: SortMode, hasPoint: bool
 /**
  * Computes distances from the selected point and compares each target with its
  * distance in the previous snapshot (same point). Trends are only produced for
- * real target positions; region references never get a trend.
+ * real target positions; region references never get a trend. Objects over Russia get no distance.
  */
 export function useDistanceRows(
   targets: TargetObservation[],
@@ -45,15 +53,16 @@ export function useDistanceRows(
   sortMode: SortMode
 ): DistanceRow[] {
   const pointKey = point ? `${point.latitude},${point.longitude}` : ''
+  const overRussia = useMemo(() => new Set(targets.filter(isTargetOverRussia).map(target => target.id)), [targets])
   const distances = useMemo(() => {
     const map = new Map<string, number>()
     if (!point) return map
     for (const target of targets) {
-      if (target.latitude === null || target.longitude === null) continue
+      if (target.latitude === null || target.longitude === null || overRussia.has(target.id)) continue
       map.set(target.id, haversineKm(point.latitude, point.longitude, target.latitude, target.longitude))
     }
     return map
-  }, [targets, point])
+  }, [targets, point, overRussia])
 
   const key = `${pointKey}|${snapshotKey}`
   const [history, setHistory] = useState<History>({ key: '', pointKey: '', previous: new Map(), current: new Map() })
@@ -72,6 +81,6 @@ export function useDistanceRows(
     const trend: Trend = distance !== null && target.locationKind === 'target'
       ? getTrend(distance, history.previous.get(target.id))
       : 'none'
-    return { target, distance, trend }
-  }), sortMode, point !== null), [targets, distances, history.previous, sortMode, point])
+    return { target, distance, trend, overRussia: overRussia.has(target.id) }
+  }), sortMode, point !== null), [targets, distances, history.previous, sortMode, point, overRussia])
 }

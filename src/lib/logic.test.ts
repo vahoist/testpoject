@@ -105,9 +105,9 @@ describe('oblast alert aggregation', () => {
 
 describe('sorting', () => {
   const rows: DistanceRow[] = [
-    { target: target({ id: 'far', type: 'Air raid alert', displayName: 'Far' }), distance: 300, trend: 'none' },
-    { target: target({ id: 'none', type: null, displayName: 'None' }), distance: null, trend: 'none' },
-    { target: target({ id: 'near', type: 'Artillery shelling threat', displayName: 'Near' }), distance: 10, trend: 'none' }
+    { target: target({ id: 'far', type: 'Air raid alert', displayName: 'Far' }), distance: 300, trend: 'none', overRussia: false },
+    { target: target({ id: 'none', type: null, displayName: 'None' }), distance: null, trend: 'none', overRussia: false },
+    { target: target({ id: 'near', type: 'Artillery shelling threat', displayName: 'Near' }), distance: 10, trend: 'none', overRussia: false }
   ]
   const ids = (sorted: DistanceRow[]) => sorted.map(row => row.target.id)
 

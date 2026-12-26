@@ -132,7 +132,7 @@ export function AirObjectTable({ open, setOpen, rows, snapshot, hasPoint, sortMo
                       </td>
                       <td role="cell" data-label="Status">{appearance.statusLabel}</td>
                       <td role="cell" data-label="Distance" className="nowrap">
-                        {row.distance !== null ? `${row.distance.toFixed(1)} km` : object.latitude === null ? 'Location unknown' : 'Select a point'}
+                        {row.distance !== null ? `${row.distance.toFixed(1)} km` : object.latitude === null ? 'Location unknown' : row.overRussia ? 'Over Russia (not counted)' : 'Select a point'}
                       </td>
                       <td role="cell" data-label="Trend">{trendText(row)}</td>
                     </tr>
