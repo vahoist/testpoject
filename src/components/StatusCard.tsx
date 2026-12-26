@@ -57,6 +57,10 @@ export function StatusCard({ air, regions, online, compact = false, open = true,
     )
   }
 
+  // Also shown when the card is closed: a feed can be live while its latest fetch failed.
+  const airError = air?.sourceError && <div className="status-error">mapa.ua: {air.sourceError}</div>
+  const regionsError = regions?.sourceError && <div className="status-error">Siren: {regions.sourceError}</div>
+
   return (
     <div className="status-card" role="status" aria-label="Data status">
       <button type="button" className="status-toggle" aria-expanded={open} aria-controls="status-details"
@@ -68,6 +72,8 @@ export function StatusCard({ air, regions, online, compact = false, open = true,
           <span className={`status-dot ${statusClass(air, online)}`} />
           <span className={`status-dot ${statusClass(regions, online)}`} />
           <strong>{summaryText(air, regions, online)}</strong>
+          {airError}
+          {regionsError}
         </div>
       )}
       <div id="status-details" className="status-details" hidden={!open}>
@@ -75,12 +81,12 @@ export function StatusCard({ air, regions, online, compact = false, open = true,
           <span className={`status-dot ${statusClass(air, online)}`} /><strong>Air objects: {statusText(air, online)}</strong>
           {air?.receivedAt && <> · updated {formatAgo(air.receivedAt, now)} ({formatClock(air.receivedAt)})</>}
         </div>
-        {air?.sourceError && <div className="status-error">mapa.ua: {air.sourceError}</div>}
+        {airError}
         <div>
           <span className={`status-dot ${statusClass(regions, online)}`} /><strong>Regional alerts: {statusText(regions, online)}</strong>
           {regions?.receivedAt && <> · fetched {formatClock(regions.receivedAt)} ({formatAgo(regions.receivedAt, now)})</>}
         </div>
-        {regions?.sourceError && <div className="status-error">Siren: {regions.sourceError}</div>}
+        {regionsError}
         <div className="muted">Deployed {deployed} · code {__COMMIT_SHA__}</div>
       </div>
     </div>

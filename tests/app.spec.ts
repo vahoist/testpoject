@@ -593,6 +593,15 @@ test('with every section hidden, the label and source problems stay visible (#44
   await context.setOffline(false)
 })
 
+test('the closed status card still reports a failed fetch of a live source (#44)', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'phones have no status card')
+  await hideAllSections(page)
+  await serveSnapshot(page, snapshot({ error: 'HTTP 502' }))
+  await page.goto('./')
+  await expect(page.locator('.status-card')).toContainText('Sources: Live')
+  await expect(page.locator('.status-error').filter({ visible: true })).toContainText('HTTP 502')
+})
+
 test('hiding the header enlarges the map and Leaflet follows (#44)', async ({ page }) => {
   await serveSnapshot(page, snapshot())
   await serveMapa(page, mapaBody([airObject()]))
