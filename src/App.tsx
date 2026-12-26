@@ -39,6 +39,10 @@ function App() {
   const [showTrails, setShowTrails] = usePersistentBoolean('layer-trails', true)
   const [showTrajectories, setShowTrajectories] = usePersistentBoolean('layer-trajectories', true)
   const [showRegions, setShowRegions] = usePersistentBoolean('layer-regions', true)
+  const [headerShown, setHeaderShown] = usePersistentBoolean('section-header', true)
+  const [legendOpen, setLegendOpen] = usePersistentBoolean('section-legend', true)
+  const [statusOpen, setStatusOpen] = usePersistentBoolean('section-status', true)
+  const [tableOpen, setTableOpen] = usePersistentBoolean('section-air-table', true)
   const [selectedPoint, setSelectedPoint] = useState<Point | null>(null)
   const [sortMode, setSortMode] = useState<SortMode>('distance-asc')
   const [pointAnnouncement, setPointAnnouncement] = useState('')
@@ -92,13 +96,14 @@ function App() {
     void refreshAir()
   }, [refreshRegions, refreshAir])
 
-  const legend = <Legend trajectoryKm={trajectoryKm} />
+  const legend = <Legend trajectoryKm={trajectoryKm} open={legendOpen} setOpen={setLegendOpen} />
 
   return (
-    <main>
-      <header className="app-header">
+    <main className={headerShown ? undefined : 'header-hidden'}>
+      {/* The hidden header keeps its title for screen readers. */}
+      <header id="app-header" className={headerShown ? 'app-header' : 'sr-only'}>
         <h1><span className="title-prefix">Ukraine </span>Air Alert Map</h1>
-        {air.snapshot?.receivedAt && (
+        {headerShown && air.snapshot?.receivedAt && (
           <p className="air-counters" title="Air objects reported by mapa.ua in the last hour (sum of reported amounts)">
             <span className="counter tone-fresh">Active {airCounts.active}</span>
             <span className="counter tone-eliminated">Shot down {airCounts.eliminated}</span>
@@ -110,10 +115,12 @@ function App() {
             </span>
           </p>
         )}
-        <AlertsChip oblastAlerts={oblastAlerts} available={regionsAvailable} stale={regions.snapshot?.sourceStatus === 'stale'} />
+        {headerShown && (
+          <AlertsChip oblastAlerts={oblastAlerts} available={regionsAvailable} stale={regions.snapshot?.sourceStatus === 'stale'} />
+        )}
       </header>
 
-      <Disclaimer />
+      <Disclaimer headerShown={headerShown} setHeaderShown={setHeaderShown} />
 
       {!online && (
         <p className="source-warning" role="alert">
@@ -121,7 +128,7 @@ function App() {
         </p>
       )}
 
-      <section className="map-shell" aria-label="Map">
+      <section className={`map-shell${legendOpen ? '' : ' legend-closed'}${statusOpen ? '' : ' status-closed'}`} aria-label="Map">
         <AlertMap
           oblastAlerts={oblastAlerts}
           regionsStale={regions.snapshot?.sourceStatus === 'stale'}
@@ -175,13 +182,13 @@ function App() {
 
         <div className="overlay targets-overlay">
           <TargetsPanel rows={airRows} hasPoint={selectedPoint !== null} highlightId={highlightId}
-            onHighlight={setHighlightId} onFocus={focusTarget} />
+            onHighlight={setHighlightId} onFocus={focusTarget} onOpenTable={() => setTableOpen(true)} />
         </div>
 
         <div className="overlay legend-overlay">{legend}</div>
 
         <div className="overlay status-overlay">
-          <StatusCard air={air.snapshot} regions={regions.snapshot} online={online} />
+          <StatusCard air={air.snapshot} regions={regions.snapshot} online={online} open={statusOpen} setOpen={setStatusOpen} />
         </div>
         <div className="overlay status-line-overlay">
           <StatusCard air={air.snapshot} regions={regions.snapshot} online={online} compact />
@@ -189,6 +196,8 @@ function App() {
       </section>
 
       <AirObjectTable
+        open={tableOpen}
+        setOpen={setTableOpen}
         rows={airRows}
         snapshot={air.snapshot}
         hasPoint={selectedPoint !== null}

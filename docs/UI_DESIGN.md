@@ -53,6 +53,9 @@ reference for the intended look.
   - ↓ closer is red and ↑ farther is green, as today.
   - Rows are sorted by distance when a point is selected, otherwise by the newest report.
 - **Bottom left:** collapsible legend.
+- **Hideable sections (#44):** the disclaimer (to one line), header, legend, status card (to "Sources: Live" or the
+  problem) and full table each have a hide/show control that stays in place; the choice is remembered. The header's
+  button sits in the disclaimer bar. Mockups: `images/issues/44-*.jpg`.
 - **Bottom right:** status card (see §7).
 - **Below the map:** the full air-target table. **The regional-alerts table is removed**; regions are shown on the
   map (§6).

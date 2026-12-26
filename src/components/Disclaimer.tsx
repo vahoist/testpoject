@@ -1,11 +1,17 @@
-import { useState } from 'react'
+import { MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery'
+import { usePersistentChoice } from '../hooks/usePersistentState'
+
+interface Props {
+  headerShown: boolean
+  setHeaderShown: (shown: boolean) => void
+}
 
 /**
- * "Approximate data" note above the map. Desktop shows it in full; phones show the first sentence and a Details
- * button, so the map is not pushed down by four lines of text (#33). The first sentence is always visible.
+ * "Approximate data" bar above the map. It collapses to its first sentence but never disappears (data rule), so it
+ * also holds the button that hides the site header and brings it back (#44). Phones start collapsed (#33).
  */
-export function Disclaimer() {
-  const [expanded, setExpanded] = useState(false)
+export function Disclaimer({ headerShown, setHeaderShown }: Props) {
+  const [expanded, setExpanded] = usePersistentChoice('section-disclaimer', !useMediaQuery(MOBILE_QUERY))
   return (
     <div className={`warning-banner${expanded ? ' expanded' : ''}`} role="note">
       <p>
@@ -16,8 +22,14 @@ export function Disclaimer() {
         </span>
       </p>
       <button type="button" className="banner-toggle" aria-expanded={expanded} aria-controls="disclaimer-more"
-        onClick={() => setExpanded(value => !value)}>
-        {expanded ? 'Less' : 'Details'}
+        aria-label={expanded ? 'Hide disclaimer details' : 'Details about approximate data'}
+        onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Hide' : 'Details'}
+      </button>
+      <button type="button" className="banner-toggle" aria-expanded={headerShown} aria-controls="app-header"
+        aria-label={headerShown ? 'Hide header' : 'Show header'} onClick={() => setHeaderShown(!headerShown)}>
+        <span className="chip-long">{headerShown ? 'Hide header' : 'Show header'}</span>
+        <span className="chip-short">Header</span> {headerShown ? '▴' : '▾'}
       </button>
     </div>
   )
