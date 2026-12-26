@@ -41,13 +41,15 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 
 .warning-banner { display: flex; align-items: center; gap: 8px; margin: 0; border-left: 5px solid #f2c94c; background: #fff8dc; padding: 4px 14px; font-size: 0.82rem; }
 .warning-banner p { margin: 0; flex: 1; min-width: 0; }
-.banner-toggle { display: none; }
+.warning-banner:not(.expanded) .banner-more { display: none; }
+.banner-toggle { flex: none; min-height: 26px; border: 0; background: none; color: var(--blue); font-weight: 700; text-decoration: underline; padding: 0 8px; white-space: nowrap; }
+.header-hidden { --header-h: 0px; }
 .chip-short, .drawer-deploy { display: none; }
 .source-warning { margin: 0; background: #fee4e2; border-left: 4px solid #b42318; padding: 8px 12px; }
 .stale-warning { background: #fff3cd; border-left: 4px solid #a66f00; padding: 10px; }
 
-/* Map + overlays */
-.map-shell { position: relative; height: clamp(560px, calc(100vh - var(--header-h) - 30px), 1100px); border-bottom: 1px solid var(--line); }
+/* Map + overlays. 44 px: the disclaimer bar, which can take two lines on a laptop. */
+.map-shell { position: relative; height: clamp(560px, calc(100vh - var(--header-h) - 44px), 1100px); border-bottom: 1px solid var(--line); }
 .leaflet-container { width: 100%; height: 100%; background: #dce8ef; }
 .map-shell .leaflet-top.leaflet-left { top: 62px; }
 .overlay { position: absolute; z-index: 1000; }
@@ -84,6 +86,9 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .map-controls details { border-bottom: 1px solid var(--line); }
 .map-controls details:last-of-type { border-bottom: 0; }
 .map-controls summary { padding: 0 12px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
+/* Open/closed arrow of the collapsible boxes ("/ \"\"" hides it from assistive tech, which announces the state). */
+.map-controls summary::after, .legend summary::after { content: "▾"; content: "▾" / ""; margin-left: auto; padding-left: 10px; color: var(--blue); }
+.map-controls details:not([open]) > summary::after, .legend:not([open]) > summary::after { content: "▸"; content: "▸" / ""; }
 .control-body { display: grid; gap: 4px; padding: 0 12px 10px; font-size: 0.9rem; }
 .check-row { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .check-row input { width: 18px; height: 18px; min-height: 0; margin: 0; flex: none; }
@@ -121,6 +126,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .sheet-handle { display: none; }
 
 .legend-overlay { left: 12px; bottom: 34px; width: 360px; max-width: calc(100% - 24px); }
+.legend-closed .legend-overlay { width: auto; }
+/* :where() keeps the specificity low, so the small-screen rules below still win. */
+:where(.legend-closed) .controls-overlay { max-height: calc(100% - 220px); }
+:where(.status-closed) .targets-overlay { bottom: 76px; }
 .legend { font-size: 0.78rem; }
 .legend summary { min-height: 32px; display: flex; align-items: center; padding: 0 12px; font-weight: 800; cursor: pointer; }
 .legend-rows { display: grid; gap: 4px; padding: 0 12px 8px; }
@@ -133,7 +142,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .legend-line.trail { border-top: 2px dashed var(--fresh); opacity: 0.7; }
 
 .status-overlay { right: 12px; bottom: 28px; }
-.status-card { padding: 7px 12px; font-size: 0.8rem; display: grid; gap: 2px; min-width: 330px; }
+.status-card { padding: 7px 12px; font-size: 0.8rem; position: relative; padding-right: 40px; }
+.status-details { display: grid; gap: 2px; min-width: 330px; }
+.status-details[hidden] { display: none; }
+.status-toggle { position: absolute; top: 2px; right: 4px; width: 32px; min-height: 28px; border: 0; background: none; color: var(--blue); font-weight: 800; }
 .status-error { color: #b42318; font-size: 0.76rem; max-width: 380px; }
 .status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #718096; }
 .status-dot.live { background: #238636; } .status-dot.stale { background: #a66f00; } .status-dot.unavailable { background: #b42318; }
@@ -156,6 +168,8 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .distance-section { margin: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .table-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
 .table-heading h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.section-toggle { min-height: 32px; border: 0; padding: 0; background: none; color: inherit; font-weight: inherit; text-align: left; }
+.section-arrow { display: inline-block; width: 1.3em; color: var(--blue); }
 .table-heading p { margin: 0; color: var(--muted); font-size: 0.88rem; }
 .table-heading label { display: grid; gap: 4px; flex: 0 1 auto; max-width: 100%; font-weight: 700; }
 .table-heading select { max-width: 100%; min-height: 40px; border: 1px solid #8fa1b3; border-radius: 5px; background: #fff; }
@@ -198,10 +212,8 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   .alerts-chip > button { min-height: 40px; white-space: nowrap; }
   .chip-long { display: none; }
   .chip-short { display: inline; }
-  /* The disclaimer collapses to its first sentence; Details shows the rest. */
-  .warning-banner { padding: 0 4px 0 10px; font-size: 0.78rem; }
-  .warning-banner:not(.expanded) .banner-more { display: none; }
-  .banner-toggle { display: block; flex: none; min-width: 44px; border: 0; background: none; color: var(--blue); font-weight: 700; text-decoration: underline; padding: 0 8px; }
+  .warning-banner { gap: 2px; padding: 0 4px 0 10px; font-size: 0.78rem; }
+  .banner-toggle { min-width: 44px; min-height: 44px; }
   .drawer-deploy { display: block; margin: 0; padding: 8px 12px 12px; font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--line); }
   .map-shell { height: max(600px, calc(100svh - var(--header-h) - 40px)); }
   .search-overlay { top: 8px; left: 8px; width: min(460px, calc(100% - 16px)); }
@@ -240,6 +252,8 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   .distance-section { margin: 8px; }
   .table-heading { align-items: stretch; flex-direction: column; }
   .table-heading label { min-width: 0; }
+  .section-toggle { min-height: 44px; }
+  .drawer-legend .legend summary { min-height: 44px; }
   /* Table rows as cards so no information is hidden off-screen. */
   .table-scroll { overflow-x: visible; }
   table, tbody, tr, td { display: block; width: 100%; box-sizing: border-box; }

@@ -5,11 +5,18 @@ import { SHAPE_NAMES, TONE_LABELS, type AirTone } from './symbols'
 const AGE_TONES: AirTone[] = ['fresh', 'recent', 'old']
 const SHAPES: AirShape[] = ['shahed', 'jet', 'decoy', 'fpv', 'cruise', 'ballistic', 'kab', 'unknown']
 
+interface Props {
+  trajectoryKm: number
+  open: boolean
+  setOpen: (open: boolean) => void
+}
+
 /** Map legend: colour = age of the last report, shape = type, grey = status, region fills, lines. */
-export function Legend({ trajectoryKm, open = true }: { trajectoryKm: number; open?: boolean }) {
+export function Legend({ trajectoryKm, open, setOpen }: Props) {
   return (
     <details className="legend" open={open}>
-      <summary>Legend</summary>
+      {/* React owns the state: the map and the phone drawer each render a legend, and both must agree. */}
+      <summary onClick={event => { event.preventDefault(); setOpen(!open) }}>Legend</summary>
       <div className="legend-rows">
         <div className="legend-row"><strong>Colour = age of last report:</strong>
           {AGE_TONES.map(tone => (
