@@ -13,6 +13,8 @@ interface Props {
   highlightId: string | null
   onHighlight: (id: string | null) => void
   onFocus: (id: string) => void
+  /** Opens the full table, so that the link below has something to scroll to. */
+  onOpenTable: () => void
 }
 
 function byPriority(a: DistanceRow, b: DistanceRow, hasPoint: boolean): number {
@@ -24,7 +26,7 @@ function byPriority(a: DistanceRow, b: DistanceRow, hasPoint: boolean): number {
 }
 
 /** Compact target list on the map: a right-side panel on desktop, a bottom sheet on small screens. */
-export function TargetsPanel({ rows, hasPoint, highlightId, onHighlight, onFocus }: Props) {
+export function TargetsPanel({ rows, hasPoint, highlightId, onHighlight, onFocus, onOpenTable }: Props) {
   const [collapsed, setCollapsed] = useState(false)
   const [sheet, setSheet] = useState<SheetState>('half')
   const sorted = [...rows].sort((a, b) => byPriority(a, b, hasPoint))
@@ -78,7 +80,7 @@ export function TargetsPanel({ rows, hasPoint, highlightId, onHighlight, onFocus
             })}
           </ul>
         )}
-      <a className="targets-more" href="#air-heading">Full table below ↓</a>
+      <a className="targets-more" href="#air-heading" onClick={onOpenTable}>Full table below ↓</a>
     </section>
   )
 }

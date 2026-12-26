@@ -28,6 +28,16 @@ export function usePersistentNumber(key: string, fallback: number, minimum: numb
   return [value, setValue] as const
 }
 
+/** A boolean whose default can change (e.g. by screen size): only an explicit choice is stored. */
+export function usePersistentChoice(key: string, fallback: boolean) {
+  const [choice, setChoice] = useState(() => read(key))
+  const choose = (value: boolean) => {
+    setChoice(String(value))
+    write(key, String(value))
+  }
+  return [choice === null ? fallback : choice === 'true', choose] as const
+}
+
 export function usePersistentBoolean(key: string, fallback: boolean) {
   const [value, setValue] = useState(() => {
     const raw = read(key)

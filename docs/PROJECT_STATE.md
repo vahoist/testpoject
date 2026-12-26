@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-26 (place search: identical rows, Find keeps suggestions, #41)._
+_Last updated: 2026-12-26 (hideable page sections, #44)._
 
 ## 1. What the app is
 
@@ -46,10 +46,11 @@ src/
              placeSearch (offline settlement index: KMU-2010 transliteration, normalisation, ranking; lazy loader)
   hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
              trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
+             useMediaQuery (MOBILE_QUERY: keep it equal to the small-screen block in styles.css)
   components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
              PointChip (selected point: radius on/off + km field, clear)
-             Disclaimer (approximate-data note; collapsed to one line on phones)
+             Disclaimer (approximate-data bar: collapses to one line, never disappears; holds the Hide/Show header button)
              Legend · AirIcon · PlaceSearch (ARIA combobox: local suggestions, Find → settlements + Nominatim list, Refresh) · symbols (SVG icon set, tones) · format
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
              places.json (29,645 settlements: name, category, oblast, raion, centre, hromada only for repeated names;
@@ -101,7 +102,11 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 - **Mobile layout (#33):** the mobile layout applies at `max-width: 760px` **or** `max-height: 500px`; landscape phones
   get the target list as a right side panel. Map overlays have fixed positions; the e2e test
   "mobile W×H: … do not overlap" checks 360×640, 412×915, 640×360 and 915×412. Moving or adding an overlay means
-  updating `MOBILE_OVERLAYS` in `tests/app.spec.ts`. #31 (hide the disclaimer) is still open: phones only collapse it.
+  updating `MOBILE_OVERLAYS` in `tests/app.spec.ts`.
+- **Hideable sections (#44):** disclaimer, header, legend, status card and the full table are stored in localStorage as
+  `section-disclaimer`, `-header`, `-legend`, `-status`, `-air-table`. Closed sections must still show the "approximate"
+  label and any stale/unavailable/offline state. Anything that resizes the map without a window resize relies on
+  `MapResizeHandler` in `AlertMap.tsx`. #30 (remember the hidden targets list) should follow the same pattern.
 - **Cron is sparse.** The `*/5` schedule first fired at 2026-12-20 14:47 UTC and runs far less often than every 5 minutes; regional alerts can be much older than 5 minutes, which the UI shows via the fetch time and the
   15-minute stale rule. Check `gh run list --workflow deploy.yml --event schedule`. Fix options if it stays too sparse:
   an external free pinger calling `workflow_dispatch`, or a small relay (needs the owner's approval of any provider;
@@ -137,3 +142,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-21 | Search is an ARIA combobox; Find lists up to 5 Nominatim results instead of taking the first | #29; same-named villages need a choice, and Find stays a single user-triggered request |
 | 2026-12-26 | Phones: one-line header, collapsed disclaimer, short status line (deploy time in the ⚙ drawer on portrait phones) | #33; mockup in the issue, overlaps checked by bounding boxes in e2e |
 | 2026-12-26 | Find lists the settlement suggestions first, then Nominatim results (duplicates within 2 km dropped); identical rows show coordinates | #41; Find with a partial name replaced good suggestions with one unrelated OSM hit |
+| 2026-12-26 | Five page sections can be hidden; the disclaimer only collapses, and the header button lives in that bar | #44, covers #31; the label must stay visible, so the bar is the one place that is always there |

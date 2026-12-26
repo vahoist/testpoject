@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const SNAPSHOT = '**/alert-snapshot.json*'
 const MAPA = 'https://mapa.ua/api/v1/current*'
@@ -479,7 +479,7 @@ async function overlayOverlaps(page: Page) {
       visible: boxes.map(entry => entry.name),
       statusClipped: !!status && status.scrollWidth > status.clientWidth + 1,
       horizontalScroll: document.documentElement.scrollWidth > window.innerWidth,
-      headerHeight: document.querySelector('.app-header')!.getBoundingClientRect().height
+      headerHeight: document.querySelector('#app-header')!.getBoundingClientRect().height
     }
   }, MOBILE_OVERLAYS)
 }
@@ -514,12 +514,114 @@ for (const [width, height] of [[360, 640], [412, 915], [640, 360], [915, 412]]) 
     await expect(page.getByText(/Positions come from open-source reports/)).toBeVisible()
     expect((await overlayOverlaps(page)).overlaps).toEqual([])
 
+    // With the header hidden, everything moves up together.
+    await page.getByRole('button', { name: 'Hide header' }).click()
+    await expect(page.locator('.air-counters')).toHaveCount(0)
+    const hidden = await overlayOverlaps(page)
+    expect(hidden.overlaps).toEqual([])
+    expect(hidden.horizontalScroll).toBe(false)
+
     // Touch targets of the map controls stay at least 44 px high.
     for (const name of ['Find', 'Refresh all sources now', 'Layers, settings and legend']) {
       expect((await page.getByRole('button', { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
   })
 }
+
+/** Hides a section, reloads, checks that it stayed hidden, and shows it again. */
+async function checkSection(page: Page, hide: string, show: string, content: Locator, prepare?: () => Promise<void>) {
+  await expect(content).toBeVisible()
+  await page.getByRole('button', { name: hide }).click()
+  await expect(content).toBeHidden()
+  await expect(page.getByRole('button', { name: show })).toBeFocused()
+  await page.reload()
+  await prepare?.()
+  await expect(page.getByRole('button', { name: show })).toBeVisible()
+  await expect(content).toBeHidden()
+  await page.getByRole('button', { name: show }).press('Enter')
+  await expect(content).toBeVisible()
+}
+
+test('sections can be hidden, stay hidden after a reload, and come back (#44)', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile'
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject()]))
+  await page.goto('./')
+
+  // Phones start with the disclaimer collapsed; the label itself never disappears.
+  if (mobile) await page.getByRole('button', { name: 'Details about approximate data' }).click()
+  await checkSection(page, 'Hide disclaimer details', 'Details about approximate data', page.getByText(/Positions come from open-source reports/))
+  await checkSection(page, 'Hide header', 'Show header', page.locator('.air-counters'))
+  await checkSection(page, 'Air objects (approximate)', 'Air objects (approximate)', page.locator('#air-table'))
+  // Phones show the one-line status instead of the card.
+  if (!mobile) await checkSection(page, 'Hide source status details', 'Show source status details', page.locator('#status-details'))
+
+  await openControls(page)
+  const legend = page.locator('.legend').filter({ visible: true })
+  await legend.locator('summary').click()
+  await expect(legend.locator('.legend-rows')).toBeHidden()
+  await page.reload()
+  await openControls(page)
+  await expect(legend.locator('.legend-rows')).toBeHidden()
+  await legend.locator('summary').press('Enter')
+  await expect(legend.locator('.legend-rows')).toBeVisible()
+})
+
+async function hideAllSections(page: Page) {
+  await page.addInitScript(() => {
+    for (const name of ['disclaimer', 'header', 'legend', 'status', 'air-table']) localStorage.setItem(`section-${name}`, 'false')
+  })
+}
+
+test('with every section hidden, the label and source problems stay visible (#44)', async ({ page, context }, testInfo) => {
+  await hideAllSections(page)
+  const old = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+  await serveSnapshot(page, snapshot({ fetchedAt: old, lastAttemptAt: old }))
+  await page.route(MAPA, route => route.fulfill({ status: 403, contentType: 'text/html', body: '' }))
+  await page.goto('./')
+  await expect(page.getByText('Approximate data — not official.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Ukraine Air Alert Map' })).toBeAttached()
+  await expect(page.getByText('mapa.ua unavailable:', { exact: false })).toBeVisible()
+  if (testInfo.project.name === 'desktop') {
+    await expect(page.locator('.status-card')).toContainText('Air objects: Unavailable · Regional alerts: Stale')
+  } else {
+    await expect(sourceStatus(page, 'Regional alerts', 'Stale')).toBeVisible()
+  }
+  await context.setOffline(true)
+  await expect(page.getByText('You are offline', { exact: false })).toBeVisible()
+  await expect(visibleText(page, /Offline/)).toBeVisible()
+  await context.setOffline(false)
+})
+
+test('hiding the header enlarges the map and Leaflet follows (#44)', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject()]))
+  await page.goto('./')
+  const map = page.locator('.leaflet-container')
+  const marker = page.locator('.air-icon')
+  await expect(marker).toHaveCount(1)
+  const offset = async () => {
+    const [box, icon] = [(await map.boundingBox())!, (await marker.boundingBox())!]
+    return { height: box.height, fromCentre: icon.y - (box.y + box.height / 2) }
+  }
+  const before = await offset()
+  await page.getByRole('button', { name: 'Hide header' }).click()
+  await expect.poll(async () => (await offset()).height).toBeGreaterThan(before.height + 40)
+  // Without invalidateSize() the map keeps its old centre and the marker drifts by half of the added height.
+  await expect.poll(async () => Math.abs((await offset()).fromCentre - before.fromCentre)).toBeLessThanOrEqual(2)
+})
+
+test('"Full table below" opens the hidden table and scrolls to it (#44)', async ({ page }) => {
+  await hideAllSections(page)
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody(Array.from({ length: 30 }, (_, i) => airObject({ id: i + 1 }))))
+  await page.goto('./')
+  await expect(page.locator('.target-row')).toHaveCount(30)
+  await expect(page.locator('#air-table')).toHaveCount(0)
+  await page.getByRole('link', { name: /Full table below/ }).click()
+  await expect(page.locator('#air-table')).toBeVisible()
+  await expect.poll(async () => Math.abs((await page.locator('#air-heading').boundingBox())!.y)).toBeLessThan(5)
+})
 
 test('a short desktop window keeps the desktop layout', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'mouse-only screens')

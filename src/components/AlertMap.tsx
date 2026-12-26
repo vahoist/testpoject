@@ -6,6 +6,7 @@ import type { OblastAlert } from '../lib/regionAlerts'
 import { geodesicCircle, type Point } from '../lib/geodesic'
 import { trajectoryLine } from '../lib/trajectory'
 import { minutesAgo } from '../lib/freshness'
+import { MOBILE_QUERY, matchesQuery } from '../hooks/useMediaQuery'
 import { formatTime } from './format'
 import { airAppearance, airIconSvg, TONE_COLOURS, type AirAppearance } from './symbols'
 
@@ -85,6 +86,18 @@ function MapClickHandler({ onSelect }: { onSelect: (point: Point) => void }) {
   return null
 }
 
+/** Leaflet only notices window resizes; hiding the header or expanding the disclaimer resizes just the map (#44). */
+function MapResizeHandler() {
+  const map = useMap()
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => map.invalidateSize())
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
+  }, [map])
+  return null
+}
+
 /** Flies to an object when a list row asks for it (each request has a new sequence number). */
 function FocusTarget({ focus, objects }: { focus: FocusRequest | null; objects: TargetObservation[] }) {
   const map = useMap()
@@ -100,7 +113,7 @@ function FocusTarget({ focus, objects }: { focus: FocusRequest | null; objects: 
 }
 
 /** Whole Ukraine fits at zoom 6 on desktop; narrow or short screens (the mobile layout) start one level further out. */
-const INITIAL_ZOOM = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px), (max-height: 500px) and (pointer: coarse)').matches ? 5 : 6
+const INITIAL_ZOOM = matchesQuery(MOBILE_QUERY) ? 5 : 6
 
 const REGION_STYLE = {
   whole: { color: '#c01048', fillColor: '#c01048', fillOpacity: 0.28, weight: 1.5 },
@@ -158,6 +171,7 @@ export function AlertMap(props: Props) {
       />
       <ZoomControl position="topleft" />
       {scaleEnabled && <ScaleControl imperial={false} position="bottomleft" />}
+      <MapResizeHandler />
       <MapClickHandler onSelect={onSelect} />
       <FocusTarget focus={focus} objects={airObjects} />
 
