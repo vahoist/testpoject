@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-21 (place suggestions while typing, #29)._
+_Last updated: 2026-12-26 (mobile layout without overlaps, #33)._
 
 ## 1. What the app is
 
@@ -49,6 +49,7 @@ src/
   components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
              PointChip (selected point: radius on/off + km field, clear)
+             Disclaimer (approximate-data note; collapsed to one line on phones)
              Legend · AirIcon · PlaceSearch (ARIA combobox: local suggestions, Find → Nominatim list, Refresh) · symbols (SVG icon set, tones) · format
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
              places.json (29,645 settlements: name, category, oblast, raion, centre, hromada only for repeated names;
@@ -96,7 +97,11 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 ## 6. Open issues and backlog
 
 - **UI redesign:** [UI_DESIGN.md](UI_DESIGN.md) steps A–D are implemented. Possible follow-ups: a type filter and
-  a timeline like mapa.ua; the mobile header wraps the alerts chip onto a second line on narrow phones.
+  a timeline like mapa.ua.
+- **Mobile layout (#33):** the mobile layout applies at `max-width: 760px` **or** `max-height: 500px`; landscape phones
+  get the target list as a right side panel. Map overlays have fixed positions; the e2e test
+  "mobile W×H: … do not overlap" checks 360×640, 412×915, 640×360 and 915×412. Moving or adding an overlay means
+  updating `MOBILE_OVERLAYS` in `tests/app.spec.ts`. #31 (hide the disclaimer) is still open: phones only collapse it.
 - **Cron is sparse.** The `*/5` schedule first fired at 2026-12-20 14:47 UTC and runs far less often than every 5 minutes; regional alerts can be much older than 5 minutes, which the UI shows via the fetch time and the
   15-minute stale rule. Check `gh run list --workflow deploy.yml --event schedule`. Fix options if it stays too sparse:
   an external free pinger calling `workflow_dispatch`, or a small relay (needs the owner's approval of any provider;
@@ -128,3 +133,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-20 | Map-first layout shipped (steps B–D); oblast shapes from geoBoundaries (OSM, ODbL 1.0) | Matches the approved mockup; licence verified, attribution in the footer |
 | 2026-12-21 | Suggestions from a bundled list of all settlements (KATOTTG + OSM via ua-geo), not a typeahead service | Owner chose all settlements; Nominatim forbids autocomplete; no key, no new host, works offline |
 | 2026-12-21 | Search is an ARIA combobox; Find lists up to 5 Nominatim results instead of taking the first | #29; same-named villages need a choice, and Find stays a single user-triggered request |
+| 2026-12-26 | Phones: one-line header, collapsed disclaimer, short status line (deploy time in the ⚙ drawer on portrait phones) | #33; mockup in the issue, overlaps checked by bounding boxes in e2e |
