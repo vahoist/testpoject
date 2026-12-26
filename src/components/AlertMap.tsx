@@ -100,7 +100,7 @@ function FocusTarget({ focus, objects }: { focus: FocusRequest | null; objects: 
 }
 
 /** Whole Ukraine fits at zoom 6 on desktop; narrow or short screens (the mobile layout) start one level further out. */
-const INITIAL_ZOOM = typeof window !== 'undefined' && (window.innerWidth <= 760 || window.innerHeight <= 500) ? 5 : 6
+const INITIAL_ZOOM = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px), (max-height: 500px) and (pointer: coarse)').matches ? 5 : 6
 
 const REGION_STYLE = {
   whole: { color: '#c01048', fillColor: '#c01048', fillOpacity: 0.28, weight: 1.5 },

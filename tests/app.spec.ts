@@ -416,7 +416,7 @@ test('mobile: target list is a bottom sheet and settings open in a drawer', asyn
 /** Overlays that must never cover each other on phones (#33). */
 const MOBILE_OVERLAYS = {
   search: '.search-overlay', status: '.status-line-overlay', gear: '.gear-button', point: '.point-chip',
-  zoom: '.leaflet-control-zoom', targets: '.targets-panel'
+  zoom: '.leaflet-control-zoom', targets: '.targets-panel', attribution: '.leaflet-control-attribution'
 }
 
 async function overlayOverlaps(page: Page) {
@@ -460,7 +460,7 @@ for (const [width, height] of [[360, 640], [412, 915], [640, 360], [915, 412]]) 
     await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeVisible()
 
     const layout = await overlayOverlaps(page)
-    expect(layout.visible).toEqual(expect.arrayContaining(['search', 'status', 'gear', 'point', 'zoom', 'targets']))
+    expect(layout.visible).toEqual(expect.arrayContaining(['search', 'status', 'gear', 'point', 'zoom', 'targets', 'attribution']))
     expect(layout.overlaps).toEqual([])
     expect(layout.statusClipped).toBe(false)
     expect(layout.horizontalScroll).toBe(false)
@@ -479,6 +479,16 @@ for (const [width, height] of [[360, 640], [412, 915], [640, 360], [915, 412]]) 
     }
   })
 }
+
+test('a short desktop window keeps the desktop layout', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'mouse-only screens')
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await serveSnapshot(page, snapshot())
+  await page.goto('./')
+  await expect(page.getByLabel('Trails')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Layers, settings and legend' })).toBeHidden()
+  await expect(page.getByText(/Positions come from open-source reports/)).toBeVisible()
+})
 
 test.describe('service worker', () => {
   test.use({ serviceWorkers: 'allow' })
