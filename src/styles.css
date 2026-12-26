@@ -72,6 +72,11 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .place-title { font-weight: 700; overflow-wrap: anywhere; }
 .place-latin { font-weight: 400; color: var(--muted); }
 .place-detail { color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.place-coords { white-space: nowrap; }
+/* After Find, OpenStreetMap results follow the settlements under their own heading (hidden from AT: each says it). */
+.place-option.osm-first { position: relative; margin-top: 6px; padding-top: 24px; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+.place-option.osm-first::before { content: "From OpenStreetMap"; content: "From OpenStreetMap" / ""; position: absolute; top: 5px; left: 10px;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
 
 .gear-button { display: none; }
 .controls-overlay { top: 140px; left: 12px; width: 250px; max-height: calc(100% - 330px); min-height: 0; overflow: auto; }

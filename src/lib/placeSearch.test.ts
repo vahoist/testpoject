@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlaceIndex, normalize, placeContext, placeLabel, transliterate, type PlaceData } from './placeSearch'
+import { buildPlaceIndex, disambiguators, formatCoordinates, normalize, placeContext, placeLabel, transliterate, type PlaceData } from './placeSearch'
 import realData from '../data/places.json'
 
 const data: PlaceData = {
@@ -72,8 +72,12 @@ describe('place search', () => {
     expect(names('Іванівка, Бучан')).toEqual([])
   })
 
-  it('caps the number of results', () => {
+  it('caps the number of results and reports the total', () => {
     expect(index.search('ів', 2)).toHaveLength(2)
+    const { places, total } = index.match('ів', 2)
+    expect(places).toHaveLength(2)
+    expect(total).toBe(4) // Іванівка ×2, Іванівське, Нова Іванівка
+    expect(index.match('х')).toEqual({ places: [], total: 0 })
   })
 
   it('labels places with raion and oblast, and Kyiv as a special-status city', () => {
@@ -91,5 +95,26 @@ describe('place search', () => {
     expect(real.search('Харків')[0]).toMatchObject({ name: 'Харків', category: 'M', oblast: 'Харківська' })
     expect(real.search('kyiv')[0]).toMatchObject({ name: 'Київ', category: 'M' })
     expect(real.search('Odesa')[0]).toMatchObject({ name: 'Одеса', category: 'M' })
+  })
+
+  it('adds coordinates only to rows that would otherwise look identical (#41)', () => {
+    const twins = buildPlaceIndex({
+      oblasts: ['Херсонська', 'Харківська'], raions: ['Бериславський', 'Богодухівський'], hromadas: ['Великоолександрівська'],
+      places: [
+        ['Білоусове', 'C', 0, 0, 47.3263, 33.2372, 0],
+        ['Білоусове', 'C', 0, 0, 47.3153, 33.2308, 0],
+        ['Білоусове', 'C', 1, 1, 49.8597, 35.2388]
+      ]
+    }).search('Білоусове')
+    expect(disambiguators(twins)).toEqual([null, '47.326° N, 33.237° E', '47.315° N, 33.231° E'])
+    expect(formatCoordinates({ latitude: 50.4501, longitude: 30.5234 })).toBe('50.450° N, 30.523° E')
+    expect(disambiguators(index.search('Лісове'))).toEqual([null, null]) // different hromadas
+  })
+
+  it('every repeated row in the bundled list can be told apart', () => {
+    const real = buildPlaceIndex(realData as unknown as PlaceData)
+    const twins = real.search('Білоусове', 50)
+    const labels = twins.map((place, i) => `${placeLabel(place)} ${disambiguators(twins)[i] ?? ''}`)
+    expect(new Set(labels).size).toBe(twins.length)
   })
 })

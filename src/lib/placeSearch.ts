@@ -43,6 +43,22 @@ export function placeLabel(place: Place): string {
   return `${place.name}, ${placeContext(place)}`
 }
 
+/** "47.326° N, 33.237° E": tells apart settlements whose name, category and context are all the same. */
+export function formatCoordinates(place: Pick<Place, 'latitude' | 'longitude'>): string {
+  return `${place.latitude.toFixed(3)}° N, ${place.longitude.toFixed(3)}° E`
+}
+
+/**
+ * For each place, the coordinates when another place in the same list would otherwise look identical
+ * (e.g. two villages Білоусове in one hromada, #41), or null. KATOTTG gives nothing finer than the hromada.
+ */
+export function disambiguators(places: Place[]): Array<string | null> {
+  const key = (place: Place) => `${place.name}|${place.category}|${placeContext(place)}`
+  const counts = new Map<string, number>()
+  for (const place of places) counts.set(key(place), (counts.get(key(place)) ?? 0) + 1)
+  return places.map(place => (counts.get(key(place))! > 1 ? formatCoordinates(place) : null))
+}
+
 const LATIN: Record<string, string> = {
   а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i',
   к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch',
@@ -93,9 +109,18 @@ interface Entry {
   context: string[]
 }
 
+export interface PlaceMatches {
+  /** The best matches, at most `limit`. */
+  places: Place[]
+  /** How many places match in total. */
+  total: number
+}
+
 export interface PlaceIndex {
   size: number
   search: (query: string, limit?: number) => Place[]
+  /** Like search, plus the total number of matches. */
+  match: (query: string, limit?: number) => PlaceMatches
 }
 
 const CATEGORY_RANK: Record<PlaceCategory, number> = { M: 0, X: 1, C: 2 }
@@ -121,10 +146,10 @@ export function buildPlaceIndex(data: PlaceData): PlaceIndex {
     return key.includes(` ${query}`) ? 2 : -1
   }
 
-  const search = (query: string, limit = 8): Place[] => {
+  const match = (query: string, limit = 8): PlaceMatches => {
     // "Іванівка, Одеська" narrows by raion or oblast; every part after the first must prefix a context word.
     const [namePart, ...contextParts] = query.split(',').map(normalize)
-    if (!namePart || namePart.length < 2) return []
+    if (!namePart || namePart.length < 2) return { places: [], total: 0 }
     const keyIndex = CYRILLIC.test(namePart) ? 0 : 1
     const filters = contextParts.filter(Boolean)
     const hits: Array<{ entry: Entry, rank: number }> = []
@@ -139,10 +164,10 @@ export function buildPlaceIndex(data: PlaceData): PlaceIndex {
       || a.entry.place.name.length - b.entry.place.name.length
       || a.entry.place.name.localeCompare(b.entry.place.name, 'uk')
       || a.entry.place.oblast.localeCompare(b.entry.place.oblast, 'uk'))
-    return hits.slice(0, limit).map(hit => hit.entry.place)
+    return { places: hits.slice(0, limit).map(hit => hit.entry.place), total: hits.length }
   }
 
-  return { size: entries.length, search }
+  return { size: entries.length, search: (query, limit) => match(query, limit).places, match }
 }
 
 let loading: Promise<PlaceIndex> | null = null

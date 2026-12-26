@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { Point } from '../lib/geodesic'
 import { anySignal, timeoutSignal } from '../lib/signals'
-import { CATEGORY_LABEL, loadPlaceIndex, placeContext, placeLabel, type PlaceIndex } from '../lib/placeSearch'
+import { haversineKm } from '../lib/distance'
+import { CATEGORY_LABEL, disambiguators, loadPlaceIndex, normalize, placeContext, placeLabel, type PlaceIndex } from '../lib/placeSearch'
 
 interface Props {
   onSelect: (point: Point, label: string) => void
@@ -11,16 +12,30 @@ interface Props {
 
 interface SearchOption {
   id: string
+  /** A bundled settlement, or a Nominatim (OpenStreetMap) result after Find. */
+  source: 'local' | 'osm'
   title: string
   /** Latin form, shown after the title for settlements. */
   latin?: string
   detail: string
+  /** Coordinates, only where another suggestion would look the same; kept on one line. */
+  extra?: string
   label: string
   point: Point
 }
 
 const MAX_SUGGESTIONS = 8
 const MAX_ADDRESS_RESULTS = 5
+/** A Nominatim result with a settlement's name this close to it is the same place and is not listed twice. */
+const SAME_PLACE_KM = 2
+
+/** Drops Nominatim results that repeat a listed settlement (same name, within SAME_PLACE_KM). */
+function withoutDuplicates(osm: SearchOption[], local: SearchOption[]): SearchOption[] {
+  return osm.filter(result => !local.some(place =>
+    normalize(place.title) === normalize(result.title) && haversineKm(place.point.latitude, place.point.longitude, result.point.latitude, result.point.longitude) < SAME_PLACE_KM))
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 type IndexState = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -37,7 +52,7 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
   const [status, setStatus] = useState('')
   const [index, setIndex] = useState<PlaceIndex | null>(null)
   const [indexState, setIndexState] = useState<IndexState>('idle')
-  /** Nominatim results for the text they were fetched for; cleared as soon as the text changes. */
+  /** Settlements plus Nominatim results for the text Find was pressed with; cleared as soon as the text changes. */
   const [addressOptions, setAddressOptions] = useState<SearchOption[] | null>(null)
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -53,16 +68,24 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
     }, () => setIndexState('error'))
   }
 
-  const suggestions = useMemo<SearchOption[]>(() => {
-    if (!index) return []
-    return index.search(query, MAX_SUGGESTIONS).map((place, position) => ({
+  const { suggestions, moreCount, example } = useMemo(() => {
+    if (!index) return { suggestions: [] as SearchOption[], moreCount: 0, example: '' }
+    const { places, total } = index.match(query, MAX_SUGGESTIONS)
+    // Same name, category, raion and hromada: only the coordinates tell them apart (#41).
+    const extras = disambiguators(places)
+    const options = places.map((place, position): SearchOption => ({
       id: `${baseId}-place-${position}`,
+      source: 'local',
       title: place.name,
       latin: place.latin !== place.name ? place.latin : undefined,
       detail: `${CATEGORY_LABEL[place.category]} · ${placeContext(place)}`,
-      label: placeLabel(place),
+      extra: extras[position] ?? undefined,
+      label: `${placeLabel(place)}${extras[position] ? `, ${extras[position]}` : ''}`,
       point: { latitude: place.latitude, longitude: place.longitude }
     }))
+    // A narrowing example built from the first suggestion, e.g. "Білоусівка, Сумська".
+    const first = places[0]
+    return { suggestions: options, moreCount: total - places.length, example: first ? `${first.name}, ${first.oblast}` : '' }
   }, [index, query, baseId])
 
   const options = addressOptions ?? suggestions
@@ -80,6 +103,9 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
     if (indexState === 'loading') return 'Loading the list of settlements…'
     if (indexState === 'error') return 'Suggestions are unavailable. Press Find to search.'
     if (index && suggestions.length === 0) return 'No settlement matches. Press Find to search addresses.'
+    if (index && moreCount > 0) {
+      return `${plural(moreCount, 'more settlement matches', 'more settlements match')}. Keep typing, or add the oblast after a comma (e.g. "${example}").`
+    }
     return ''
   })()
 
@@ -150,6 +176,8 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
     event.preventDefault()
     const text = query.trim()
     if (!text) return
+    // Settlements already suggested for this text stay first; Find adds what OpenStreetMap knows (#41).
+    const local = suggestions
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
@@ -175,22 +203,33 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
         if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return []
         const label = typeof item.display_name === 'string' && item.display_name ? item.display_name : text
         const [title, ...rest] = label.split(', ')
-        return [{ id: `${baseId}-address-${position}`, title, detail: rest.join(', '), label, point: { latitude, longitude } }]
+        return [{ id: `${baseId}-address-${position}`, source: 'osm', title, detail: rest.join(', '), label, point: { latitude, longitude } }]
       })
       if (controller.signal.aborted) return
-      if (!found.length) {
+      const osm = withoutDuplicates(found, local)
+      if (!osm.length && !local.length) {
         setStatus('No place found. Use the map to select manually.')
         return
       }
-      setAddressOptions(found)
+      setAddressOptions([...local, ...osm])
       setOpen(true)
       setActiveIndex(0)
       // After a click or tap on Find, return focus so arrows/Enter work and blur closes the list.
       inputRef.current?.focus()
-      setStatus(`${found.length} ${found.length === 1 ? 'result' : 'results'} from OpenStreetMap. Choose one.`)
+      const parts = [local.length ? plural(local.length, 'settlement', 'settlements') : '',
+        osm.length ? `${plural(osm.length, 'result', 'results')} from OpenStreetMap` : 'nothing more from OpenStreetMap']
+      setStatus(`${parts.filter(Boolean).join(' and ')}. Choose one.`.replace(/^./, first => first.toUpperCase()))
     } catch (error) {
       if (controller.signal.aborted) return
-      setStatus(`Place search unavailable${error instanceof Error ? `: ${error.message}` : ''}. Use the map to select manually.`)
+      const reason = `Place search unavailable${error instanceof Error ? `: ${error.message}` : ''}.`
+      if (local.length) {
+        // Keep the settlement suggestions usable when OpenStreetMap cannot be reached.
+        setOpen(true)
+        inputRef.current?.focus()
+        setStatus(`${reason} Choose a settlement below or use the map.`)
+      } else {
+        setStatus(`${reason} Use the map to select manually.`)
+      }
     }
   }
 
@@ -227,14 +266,14 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
         Settlement suggestions appear as you type. Use the up and down arrows to choose, Enter to select. Find searches addresses online.
       </span>
       <ul id={listboxId} role="listbox" className="place-listbox" hidden={!expanded}
-        aria-label={addressOptions ? 'Search results from OpenStreetMap' : 'Settlement suggestions'}>
+        aria-label={addressOptions ? 'Search results' : 'Settlement suggestions'}>
         {expanded && options.map((option, position) => (
           <li
             key={option.id}
             id={option.id}
             role="option"
             aria-selected={position === activeIndex}
-            className="place-option"
+            className={`place-option${option.source === 'osm' && options[position - 1]?.source !== 'osm' ? ' osm-first' : ''}`}
             // Keep focus in the input so the list does not close before the click lands.
             onMouseDown={event => event.preventDefault()}
             onMouseEnter={() => setActiveIndex(position)}
@@ -243,7 +282,12 @@ export function PlaceSearch({ onSelect, onRefresh, refreshing }: Props) {
             <span className="place-title" lang={option.latin ? 'uk' : undefined}>
               {option.title}{option.latin && <span className="place-latin" lang="en"> · {option.latin}</span>}
             </span>
-            {option.detail && <span className="place-detail">{option.detail}</span>}
+            {option.detail && (
+              <span className="place-detail">
+                {option.detail}{option.extra && <span className="place-coords"> · {option.extra}</span>}
+              </span>
+            )}
+            {option.source === 'osm' && <span className="sr-only">, from OpenStreetMap</span>}
           </li>
         ))}
       </ul>

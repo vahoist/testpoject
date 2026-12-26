@@ -338,7 +338,7 @@ test('Find lists Nominatim results to choose from', async ({ page }) => {
   const search = page.getByRole('combobox', { name: 'Find a place' })
   await search.fill('Хрещатик 1')
   await page.getByRole('button', { name: 'Find' }).click()
-  const results = page.getByRole('listbox', { name: 'Search results from OpenStreetMap' })
+  const results = page.getByRole('listbox', { name: 'Search results' })
   await expect(results.getByRole('option')).toHaveCount(2)
   await expect(page.getByText('2 results from OpenStreetMap. Choose one.')).toBeVisible()
   await expect(search).toBeFocused() // focus returns from the Find button
@@ -346,6 +346,47 @@ test('Find lists Nominatim results to choose from', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(page.locator('footer')).toContainText('Selected point set to Хрещатик, Печерський район, Київ, Україна')
   expect(queries).toEqual(['Хрещатик 1|5'])
+})
+
+test('Find keeps the settlement suggestions first and tells identical villages apart (#41)', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  let fail = false
+  await page.route('https://nominatim.openstreetmap.org/**', route => fail
+    ? route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' })
+    : route.fulfill({
+      contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify([
+        { lat: '49.66', lon: '24.93', display_name: 'Під білою горою, Zabolottsi Rural Hromada, Zolochiv Raion, Lviv Oblast, Ukraine' },
+        // The same village as a bundled suggestion (same name, a few hundred metres away): not listed twice.
+        { lat: '49.861', lon: '35.240', display_name: 'Білоусове, Богодухівський район, Харківська область, Україна' }
+      ])
+    }))
+  await page.goto('./')
+  const search = page.getByRole('combobox', { name: 'Find a place' })
+  await search.fill('Білоу')
+  const suggestions = page.getByRole('listbox', { name: 'Settlement suggestions' }).getByRole('option')
+  await expect(suggestions).toHaveCount(8)
+  await expect(page.getByText(/7 more settlements match\. Keep typing/)).toBeVisible()
+  // Two villages Білоусове in one hromada differ only by their coordinates.
+  const twins = suggestions.filter({ hasText: 'Великоолександрівська громада' })
+  await expect(twins).toHaveCount(2)
+  await expect(twins.nth(0)).toContainText('47.326° N, 33.237° E')
+  await expect(twins.nth(1)).toContainText('47.315° N, 33.231° E')
+
+  await page.getByRole('button', { name: 'Find' }).click()
+  const results = page.getByRole('listbox', { name: 'Search results' }).getByRole('option')
+  await expect(results).toHaveCount(9)
+  await expect(results.first()).toContainText('Білоус')
+  await expect(results.last()).toContainText('Під білою горою')
+  await expect(results.last()).toHaveClass(/osm-first/)
+  await expect(page.getByText('8 settlements and 1 result from OpenStreetMap. Choose one.')).toBeVisible()
+
+  // When OpenStreetMap fails, the settlements stay available.
+  fail = true
+  await search.fill('Білоус')
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(page.getByText(/Place search unavailable: search returned HTTP 503\. Choose a settlement below/)).toBeVisible()
+  await expect(page.getByRole('listbox', { name: 'Settlement suggestions' }).getByRole('option')).toHaveCount(8)
 })
 
 test('typing after Find drops the pending Nominatim results', async ({ page }) => {
