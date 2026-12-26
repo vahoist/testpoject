@@ -16,7 +16,9 @@ import { StatusCard } from './components/StatusCard'
 import { Legend } from './components/Legend'
 import { AlertsChip } from './components/AlertsChip'
 import { PointChip } from './components/PointChip'
+import { Disclaimer } from './components/Disclaimer'
 import { CATEGORY_NAMES } from './components/symbols'
+import { formatUtc } from './components/format'
 import { AIR_REFRESH_LIMITS, RADIUS_LIMITS, REFRESH_LIMITS, TRAJECTORY_LIMITS } from './config'
 
 const EMPTY: never[] = []
@@ -95,7 +97,7 @@ function App() {
   return (
     <main>
       <header className="app-header">
-        <h1>Ukraine Air Alert Map</h1>
+        <h1><span className="title-prefix">Ukraine </span>Air Alert Map</h1>
         {air.snapshot?.receivedAt && (
           <p className="air-counters" title="Air objects reported by mapa.ua in the last hour (sum of reported amounts)">
             <span className="counter tone-fresh">Active {airCounts.active}</span>
@@ -111,10 +113,7 @@ function App() {
         <AlertsChip oblastAlerts={oblastAlerts} available={regionsAvailable} stale={regions.snapshot?.sourceStatus === 'stale'} />
       </header>
 
-      <p className="warning-banner" role="note">
-        <strong>Approximate data — not official.</strong> Positions come from open-source reports (mapa.ua), not radar, and
-        may be up to an hour old. Regional alerts: UkraineAlarm via Siren. Not a substitute for official alerts.
-      </p>
+      <Disclaimer />
 
       {!online && (
         <p className="source-warning" role="alert">
@@ -165,6 +164,7 @@ function App() {
             trajectoryKm={trajectoryKm} setTrajectoryKm={setTrajectoryKm}
           >
             <div className="drawer-legend">{legend}</div>
+            <p className="drawer-deploy">Deployed {formatUtc(__BUILD_TIME__)} · code {__COMMIT_SHA__}</p>
           </MapControls>
         </div>
 

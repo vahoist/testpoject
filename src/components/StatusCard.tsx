@@ -1,6 +1,6 @@
 import type { SourceSnapshot } from '../types'
 import { useNow } from '../hooks/useNow'
-import { formatAgo, formatClock, formatUtc } from './format'
+import { formatAgo, formatClock, formatShortAgo, formatUtc } from './format'
 
 function statusText(snapshot: SourceSnapshot | null, online: boolean): string {
   if (!online) return 'Offline'
@@ -30,12 +30,16 @@ export function StatusCard({ air, regions, online, compact = false }: Props) {
   const deployed = formatUtc(__BUILD_TIME__)
 
   if (compact) {
+    // One short line that fits a 360 px phone; the full wording is in the title and in the drawer's deploy note.
+    const airText = `${statusText(air, online)} ${formatShortAgo(air?.receivedAt ?? null, now)}`
+    const regionsText = `${statusText(regions, online)} ${formatShortAgo(regions?.receivedAt ?? null, now)}`
     return (
-      <div className="status-line" role="status">
+      <div className="status-line" role="status"
+        title={`Air objects: ${airText} · Regional alerts: ${regionsText} · Deployed ${deployed}`}>
         <span className={`status-dot ${statusClass(air, online)}`} />
-        <span>Air objects: {statusText(air, online)}</span> {formatAgo(air?.receivedAt ?? null, now)}
-        {' · '}<span>Regional alerts: {statusText(regions, online)}</span> {formatAgo(regions?.receivedAt ?? null, now)}
-        {' · '}<span>Deployed {deployed.slice(5)}</span>
+        <span>Air: {airText}</span>
+        {' · '}<span className={`status-dot ${statusClass(regions, online)}`} /><span>Regions: {regionsText}</span>
+        <span className="status-deploy"> · Deployed {deployed.slice(5, 16)}</span>
       </div>
     )
   }
