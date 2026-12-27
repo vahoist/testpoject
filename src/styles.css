@@ -107,13 +107,14 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .point-overlay > * { pointer-events: auto; }
 .locate-error { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 8px 8px 12px; width: max-content; max-width: min(340px, 100%); font-size: 0.85rem; border-left: 4px solid #b42318; }
 .locate-error .icon-button { flex: none; }
-.radius-prompt { display: grid; gap: 8px; padding: 10px 12px; font-size: 0.88rem; font-weight: 600; }
-.radius-prompt label { display: grid; gap: 6px; }
+.radius-prompt { max-width: 100%; display: grid; gap: 8px; padding: 10px 12px; font-size: 0.88rem; font-weight: 600; }
+.radius-prompt label { min-width: 0; display: grid; gap: 6px; }
 .radius-prompt-value input { width: 6em; min-height: 40px; margin-right: 4px; border: 1px solid #8fa1b3; border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 16px; }
 .radius-prompt-buttons { display: flex; gap: 8px; }
-.radius-prompt-buttons .btn { flex: 1; white-space: nowrap; padding: 6px 10px; }
+/* Long labels wrap inside the buttons, so the card fits next to the target list whatever the system font. */
+.radius-prompt-buttons .btn { flex: 1; min-width: 0; padding: 6px 8px; line-height: 1.15; }
 .point-live { font-weight: 400; }
-.point-chip { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.point-chip { max-width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 .point-chip.live { flex-wrap: wrap; row-gap: 2px; padding-top: 6px; }
 .point-chip.live .point-live { flex: 1 0 100%; width: 0; white-space: normal; }
 .point-chip label { display: inline-flex; align-items: center; gap: 4px; }
