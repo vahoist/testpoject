@@ -14,7 +14,9 @@ A public Progressive Web App showing approximate air objects (drones, missiles, 
 - Map-first layout: search + Refresh, Layers/Settings, Targets panel, legend and status card sit on the map;
   on phones the targets become a bottom sheet and the controls a drawer. The full table follows the map
 - **Air objects** from mapa.ua: shaped icons by type (Shahed, jet drone, FPV, decoy, cruise, ballistic, KAB) rotated by the source heading, geodesic trajectories along
-  the source-provided heading (configurable length), speed, source report text, and time of the last report
+  the source-provided heading (configurable length), speed, launch zone, source report text, and time of the last report
+- **Time to the selected point**: a rough estimate for fresh targets heading toward it (ignores air defence and turns);
+  ballistic missiles show "go to shelter now" instead, without any line
 - Distance from the selected point to every object, with the requested trend colours: **red = distance decreased**,
   **green = increased**, neutral otherwise
 - Objects reported in the **last hour**, like mapa.ua: active ones coloured by report age (red < 5 min, orange 5–15 min,

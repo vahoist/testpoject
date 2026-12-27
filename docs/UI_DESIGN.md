@@ -125,7 +125,7 @@ These are shown for 60 minutes after `last_seen`. The "Shot down / lost" layer c
 **Lines:**
 - **Trail:** the source `trail` points, as a dashed line in the icon colour at 50 % opacity. These are real
   timestamped points; nothing is interpolated.
-- **Trajectory:** active objects with a heading keep today's dotted dark-red line along the source heading
+- **Trajectory:** active, non-ballistic objects with a heading keep today's dotted dark-red line along the source heading
   (length set in Settings).
 
 ## 6. Regional alerts on the map

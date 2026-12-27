@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { categoryOf, kindLabel, normalizeMapaObjects, objectLabel, parseMapaCurrent, parseTrail, shapeOf, statusCounts } from './mapa'
+import { categoryOf, isBallistic, kindLabel, launchZoneLabel, normalizeMapaObjects, objectLabel, parseMapaCurrent, parseTrail, shapeOf, statusCounts } from './mapa'
 import { airIconSvg } from '../components/symbols'
 import { ageClass } from '../lib/freshness'
 import { trajectoryLine } from '../lib/trajectory'
@@ -35,6 +35,23 @@ describe('mapa.ua normalization', () => {
     expect(target.displayName).toBe('Шахед на Київ')
     expect(target.destination).toBe('kyiv')
     expect(target.isStale).toBe(false)
+  })
+
+  it('names the launch zone from from_zone and never guesses it', () => {
+    const zones = (from_zone: unknown) => normalizeMapaObjects([{ ...active, from_zone }], iso, now).targets[0].launchZone
+    expect(zones('tot_zap')).toBe('Occupied Zaporizhzhia region')
+    expect(zones('engels')).toBe('Engels, Russia')
+    expect(zones('unknown')).toBe('Unknown')
+    expect([zones(null), zones(undefined), zones(''), zones(7)]).toEqual([null, null, null, null])
+    expect(launchZoneLabel('new_zone')).toBe('Other (source code "new_zone")')
+    expect(launchZoneLabel('constructor')).toBe('Other (source code "constructor")')
+  })
+
+  it('recognises ballistic missiles by kind or subkind', () => {
+    expect(isBallistic('missile_ballistic', 'missile_ballistic')).toBe(true)
+    expect(isBallistic('missile', 'ballistic')).toBe(true)
+    expect(isBallistic('missile_cruise', 'x101')).toBe(false)
+    expect(isBallistic(null, null)).toBe(false)
   })
 
   it('derives staleness per object from last_seen, not from the feed timestamp', () => {

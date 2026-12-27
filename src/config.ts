@@ -8,3 +8,6 @@ export const TRAJECTORY_LIMITS = { default: 25, min: 5, max: 500 }
 
 /** "My location": the browser is asked for its best position and reports again whenever it changes. */
 export const LIVE_LOCATION = { timeoutMs: 15_000, minMoveM: 10, roughAccuracyM: 5000 }
+
+/** A target counts as heading toward the selected point when its source heading is within this angle of it. */
+export const ARRIVAL_ESTIMATE = { headingToleranceDeg: 20 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DistanceRow } from '../hooks/useDistanceRows'
+import { formatArrival, needsShelterNow } from '../lib/arrival'
 import { minutesAgo } from '../lib/freshness'
 import { AirIcon } from './AirIcon'
 import { airAppearance } from './symbols'
@@ -9,6 +10,8 @@ const NEXT_SHEET: Record<SheetState, SheetState> = { peek: 'half', half: 'full',
 
 interface Props {
   rows: DistanceRow[]
+  /** Estimated minutes to the selected point by object id. */
+  arrivals: ReadonlyMap<string, number>
   hasPoint: boolean
   highlightId: string | null
   onHighlight: (id: string | null) => void
@@ -26,7 +29,7 @@ function byPriority(a: DistanceRow, b: DistanceRow, hasPoint: boolean): number {
 }
 
 /** Compact target list on the map: a right-side panel on desktop, a bottom sheet on small screens. */
-export function TargetsPanel({ rows, hasPoint, highlightId, onHighlight, onFocus, onOpenTable }: Props) {
+export function TargetsPanel({ rows, arrivals, hasPoint, highlightId, onHighlight, onFocus, onOpenTable }: Props) {
   const [collapsed, setCollapsed] = useState(false)
   const [sheet, setSheet] = useState<SheetState>('half')
   const sorted = [...rows].sort((a, b) => byPriority(a, b, hasPoint))
@@ -56,6 +59,7 @@ export function TargetsPanel({ rows, hasPoint, highlightId, onHighlight, onFocus
               const object = row.target
               const appearance = airAppearance(object, now)
               const inactive = appearance.status !== 'active'
+              const arrival = arrivals.get(object.id)
               const trend = row.trend === 'decreased' ? 'closer' : row.trend === 'increased' ? 'farther' : 'none'
               return (
                 <li key={object.id}>
@@ -69,7 +73,11 @@ export function TargetsPanel({ rows, hasPoint, highlightId, onHighlight, onFocus
                         {object.type ?? 'Unclassified'}{object.amount && object.amount > 1 ? ` ×${object.amount}` : ''}
                         {inactive ? ` — ${appearance.statusLabel.toLowerCase()}` : ''}
                       </span>
-                      <span className="target-meta">{object.destination ? `→ ${object.destination} · ` : ''}{minutesAgo(object.observedAt, now)}</span>
+                      <span className="target-meta">
+                        {needsShelterNow(object, now) && <><strong className="shelter-now">Go to shelter now</strong> · </>}
+                        {arrival !== undefined && <><strong title="Rough estimate: ignores air defence and turns">{formatArrival(arrival)} (estimate)</strong> · </>}
+                        {object.destination ? `→ ${object.destination} · ` : ''}{minutesAgo(object.observedAt, now)}
+                      </span>
                     </span>
                     <span className={`target-distance ${trend}`}>
                       {row.distance !== null ? `${Math.round(row.distance)} km` : ''}{trend === 'closer' ? ' ↓' : trend === 'farther' ? ' ↑' : ''}
