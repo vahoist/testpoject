@@ -169,7 +169,7 @@ These are shown for 60 minutes after `last_seen`. The "Shot down / lost" layer c
 These change rules in [PROJECT_STATE.md](PROJECT_STATE.md) §2 when step A is implemented:
 - The window is the **last 60 minutes** by `last_seen`, replacing "active only, stale hidden behind a toggle".
 - Shot-down, lost and hit objects are shown in grey and clearly labelled. Before this they were excluded.
-- The source `trail` is drawn. Trends still apply only to the same `id` at the same selected point.
+- The source `trail` is drawn. Trends still apply only to the same `id`, with both positions measured from the current selected point.
 
 ## 10. Implementation roadmap
 

@@ -282,6 +282,127 @@ test('sets the radius of the circle from the selected-point chip', async ({ page
   await expect(page.getByRole('spinbutton', { name: /Radius in km/ })).toBeDisabled()
 })
 
+const KYIV = { latitude: 50.45, longitude: 30.52, accuracy: 30 }
+const locateButton = (page: Page) => page.getByRole('button', { name: 'My location', exact: true })
+const locationMarker = (page: Page) => page.locator('.selected-point-icon[title="Your position"]')
+
+test('follows the device position, asks for a radius once, and stops on a map click', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation(KYIV)
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject()]))
+  await page.goto('./')
+  await expect(page.locator('.air-icon')).toHaveCount(1)
+  // Nothing is requested before the press.
+  await expect(locateButton(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(locationMarker(page)).toHaveCount(0)
+
+  await locateButton(page).click()
+  await expect(locationMarker(page)).toHaveCount(1)
+  await expect(page.locator('.target-row')).toContainText(/\d+ km/)
+  const question = page.getByRole('form', { name: 'Radius around your location' })
+  await expect(question).toBeVisible()
+  await expect(page.locator('path.radius-circle')).toHaveCount(0) // not before the answer
+  await question.getByRole('spinbutton').fill('5')
+  await question.getByRole('button', { name: 'Show radius' }).click()
+  await expect(question).toBeVisible() // below the minimum
+  await question.getByRole('spinbutton').fill('150')
+  await question.getByRole('button', { name: 'Show radius' }).click()
+  await expect(question).toHaveCount(0)
+  await expect(page.locator('path.radius-circle')).toHaveCount(1)
+  await expect(page.locator('.point-chip')).toContainText(/My location ±30 m · \d+ s ago/)
+
+  // No other overlay covers the longer chip (a trial click checks what is on top).
+  await page.locator('.point-live').click({ trial: true })
+  await page.getByRole('button', { name: 'Clear selected point' }).click({ trial: true })
+
+  // The point moves with the device, without another press.
+  const distance = await page.locator('.target-row').textContent()
+  await context.setGeolocation({ latitude: 50.1, longitude: 31.3, accuracy: 8000 })
+  await expect(page.locator('.point-chip')).toContainText('±8 km (rough estimate)')
+  await expect(page.locator('.target-row')).not.toHaveText(distance!)
+
+  // Choosing another point ends following; nothing about the location is stored.
+  await clickMapCentre(page)
+  await expect(locateButton(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(locationMarker(page)).toHaveCount(0)
+  await expect(page.locator('.selected-point-icon[title="Selected point"]')).toHaveCount(1)
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/50\.|30\.52|31\.3/)
+
+  // The question is not repeated, also after a reload.
+  await page.reload()
+  await locateButton(page).click()
+  await expect(page.locator('.point-chip')).toContainText('My location')
+  await expect(question).toHaveCount(0)
+  await expect(page.locator('path.radius-circle')).toHaveCount(1)
+  // Switching following off keeps the last position as an ordinary point.
+  await locateButton(page).click()
+  await expect(page.locator('.selected-point-icon[title="Selected point"]')).toHaveCount(1)
+})
+
+test('"No radius" shows the location without a circle', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation(KYIV)
+  await serveSnapshot(page, snapshot())
+  await page.goto('./')
+  await locateButton(page).click()
+  await page.getByRole('button', { name: 'No radius' }).click()
+  await expect(page.locator('.point-chip')).toContainText('My location')
+  await expect(page.locator('path.radius-circle')).toHaveCount(0)
+})
+
+test('explains blocked and unavailable locations and keeps the selected point', async ({ page }) => {
+  // Fail like a browser does, with the code chosen by the test; afterwards deliver one fix and lose the signal.
+  await page.addInitScript(() => {
+    let call = 0
+    const fail = (code: number) => ({ code, message: '', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }) as GeolocationPositionError
+    navigator.geolocation.watchPosition = (onFix, onError) => {
+      call += 1
+      const current = call
+      setTimeout(() => {
+        if (current === 1) onError!(fail(1))
+        else if (current === 2) onError!(fail(3))
+        else {
+          onFix({ coords: { latitude: 50.45, longitude: 30.52, accuracy: 20 }, timestamp: Date.now() } as GeolocationPosition)
+          setTimeout(() => onError!(fail(2)), 50)
+        }
+      }, 50)
+      return current
+    }
+  })
+  await serveSnapshot(page, snapshot())
+  await page.goto('./')
+  await clickMapCentre(page)
+  await locateButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('Location is blocked')
+  await expect(page.locator('.selected-point-icon[title="Selected point"]')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Close location message' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await locateButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('No location received in time')
+  await locateButton(page).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button', { name: 'No radius' }).click()
+  await expect(page.locator('.point-chip')).toContainText('no signal, last')
+})
+
+test('trends show target movement while the followed point moves', async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'logic is the same on both')
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation(KYIV)
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject({ lat: 50.45, lon: 32 })]))
+  await page.goto('./')
+  await locateButton(page).click()
+  await page.getByRole('button', { name: 'No radius' }).click()
+  // The user drives away from the target (30.52 → 29.5) while the target flies closer to them (32 → 31.8).
+  await context.setGeolocation({ ...KYIV, longitude: 29.5 })
+  await expect(page.locator('.point-chip')).toContainText('29.5000')
+  await serveMapa(page, mapaBody([airObject({ lat: 50.45, lon: 31.8 })], nowSec() + 1))
+  await page.getByRole('button', { name: 'Refresh all sources now' }).click()
+  await expect(page.locator('#air-table tr.decreased')).toBeVisible()
+})
+
 test('suggests settlements while typing without sending the text anywhere', async ({ page }) => {
   await serveSnapshot(page, snapshot())
   const nominatimCalls: string[] = []
@@ -467,6 +588,7 @@ test('mobile: target list is a bottom sheet and settings open in a drawer', asyn
 /** Overlays that must never cover each other on phones (#33). */
 const MOBILE_OVERLAYS = {
   search: '.search-overlay', status: '.status-line-overlay', gear: '.gear-button', point: '.point-chip',
+  locate: '.locate-button', question: '.radius-prompt',
   zoom: '.leaflet-control-zoom', targets: '.targets-panel', attribution: '.leaflet-control-attribution'
 }
 
@@ -495,7 +617,7 @@ async function overlayOverlaps(page: Page) {
 }
 
 for (const [width, height] of [[360, 640], [412, 915], [640, 360], [915, 412]]) {
-  test(`mobile ${width}×${height}: header fits one line and map overlays do not overlap`, async ({ page }, testInfo) => {
+  test(`mobile ${width}×${height}: header fits one line and map overlays do not overlap`, async ({ page, context }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'phone sizes only')
     await page.setViewportSize({ width, height })
     await serveSnapshot(page, snapshot({ fetchedAt: new Date(Date.now() - 20 * 60_000).toISOString() }))
@@ -516,6 +638,21 @@ for (const [width, height] of [[360, 640], [412, 915], [640, 360], [915, 412]]) 
     expect(layout.statusClipped).toBe(false)
     expect(layout.horizontalScroll).toBe(false)
     expect(layout.headerHeight).toBeLessThanOrEqual(56)
+
+    // The radius question and the longer "My location" chip must fit too.
+    await context.grantPermissions(['geolocation'])
+    await context.setGeolocation({ ...KYIV, accuracy: 12_000 })
+    await locateButton(page).click()
+    await expect(page.locator('.radius-prompt')).toBeVisible()
+    const asking = await overlayOverlaps(page)
+    expect(asking.visible).toEqual(expect.arrayContaining(['locate', 'question']))
+    expect(asking.overlaps).toEqual([])
+    await page.getByRole('button', { name: 'Show radius' }).click()
+    await expect(page.locator('.point-chip')).toContainText('rough estimate')
+    const following = await overlayOverlaps(page)
+    expect(following.visible).toEqual(expect.arrayContaining(['locate', 'point']))
+    expect(following.overlaps).toEqual([])
+    expect(following.horizontalScroll).toBe(false)
 
     // The collapsed disclaimer keeps its first sentence and expands on demand.
     await expect(page.getByText('Approximate data — not official.')).toBeVisible()

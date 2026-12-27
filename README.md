@@ -24,6 +24,9 @@ A public Progressive Web App showing approximate air objects (drones, missiles, 
 - Manual point selection and clear/change controls
 - Place search: suggestions while typing from a built-in list of all 29,645 Ukrainian settlements (works offline,
   nothing is sent while typing; keyboard and screen-reader friendly), and **Find** for addresses via Nominatim (up to 5 results to choose from)
+- "My location" button: the selected point follows the device position (GPS where available, with its accuracy and age);
+  the first time it asks which radius to show. The position is not stored or sent to a service; as with any map view,
+  OpenStreetMap receives requests for the tiles of the visible area.
 - Geodesic selected-point radius circle (10–1000 km): toggle it and type the radius right in the point chip on the
   map; persisted; optional kilometre scale
 - Sorting by distance to the selected point or by type

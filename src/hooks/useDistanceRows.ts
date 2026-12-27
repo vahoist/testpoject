@@ -17,9 +17,8 @@ export interface DistanceRow {
 
 interface History {
   key: string
-  pointKey: string
-  previous: Map<string, number>
-  current: Map<string, number>
+  previous: Map<string, Point>
+  current: Map<string, Point>
 }
 
 /** Whether a target has a source position over Russia (such objects are shown but never get a distance). */
@@ -42,8 +41,9 @@ export function sortRows(rows: DistanceRow[], sortMode: SortMode, hasPoint: bool
 }
 
 /**
- * Computes distances from the selected point and compares each target with its
- * distance in the previous snapshot (same point). Trends are only produced for
+ * Computes distances from the selected point. The trend compares a target's position in this snapshot with its
+ * position in the previous one, both measured from the point as it is now, so it shows the target's own movement
+ * even while the point follows the user. Trends are only produced for
  * real target positions; region references never get a trend. Objects over Russia get no distance.
  */
 export function useDistanceRows(
@@ -52,7 +52,6 @@ export function useDistanceRows(
   point: Point | null,
   sortMode: SortMode
 ): DistanceRow[] {
-  const pointKey = point ? `${point.latitude},${point.longitude}` : ''
   const overRussia = useMemo(() => new Set(targets.filter(isTargetOverRussia).map(target => target.id)), [targets])
   const distances = useMemo(() => {
     const map = new Map<string, number>()
@@ -64,22 +63,22 @@ export function useDistanceRows(
     return map
   }, [targets, point, overRussia])
 
-  const key = `${pointKey}|${snapshotKey}`
-  const [history, setHistory] = useState<History>({ key: '', pointKey: '', previous: new Map(), current: new Map() })
-  if (history.key !== key) {
+  const [history, setHistory] = useState<History>({ key: '', previous: new Map(), current: new Map() })
+  if (history.key !== snapshotKey) {
     // Derive from the previous render (React's documented pattern) instead of mutating a ref during render.
     setHistory({
-      key,
-      pointKey,
-      previous: history.pointKey === pointKey ? history.current : new Map(),
-      current: distances
+      key: snapshotKey,
+      previous: history.current,
+      current: new Map(targets.flatMap(target => target.latitude === null || target.longitude === null
+        ? [] : [[target.id, { latitude: target.latitude, longitude: target.longitude }]]))
     })
   }
 
   return useMemo(() => sortRows(targets.map(target => {
     const distance = distances.get(target.id) ?? null
-    const trend: Trend = distance !== null && target.locationKind === 'target'
-      ? getTrend(distance, history.previous.get(target.id))
+    const before = history.previous.get(target.id)
+    const trend: Trend = point && before && distance !== null && target.locationKind === 'target'
+      ? getTrend(distance, haversineKm(point.latitude, point.longitude, before.latitude, before.longitude))
       : 'none'
     return { target, distance, trend, overRussia: overRussia.has(target.id) }
   }), sortMode, point !== null), [targets, distances, history.previous, sortMode, point, overRussia])
