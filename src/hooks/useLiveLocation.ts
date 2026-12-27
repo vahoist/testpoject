@@ -28,13 +28,20 @@ interface State {
 
 const OFF: State = { status: 'off', fix: null, point: null, interrupted: false, error: null }
 
-/** Follows the device position while switched on. The browser asks for permission on the first start(). */
-export function useLiveLocation(onFirstFix: (point: Point) => void): LiveLocation {
+/**
+ * Follows the device position while switched on. The browser asks for permission on the first start().
+ * `onLost` gets the last position when the browser ends the watch (permission withdrawn), not after stop().
+ */
+export function useLiveLocation(onFirstFix: (point: Point) => void, onLost: (last: Point) => void): LiveLocation {
   const supported = 'geolocation' in navigator && window.isSecureContext
   const [state, setState] = useState<State>(OFF)
   const watchId = useRef<number | null>(null)
   const firstFix = useRef(onFirstFix)
-  useEffect(() => { firstFix.current = onFirstFix }, [onFirstFix])
+  const lost = useRef(onLost)
+  useEffect(() => {
+    firstFix.current = onFirstFix
+    lost.current = onLost
+  }, [onFirstFix, onLost])
 
   const clear = useCallback(() => {
     if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current)
@@ -50,25 +57,28 @@ export function useLiveLocation(onFirstFix: (point: Point) => void): LiveLocatio
   const start = useCallback(() => {
     clear()
     setState({ ...OFF, status: 'locating' })
-    let located = false
+    let last: Point | null = null
     const id = navigator.geolocation.watchPosition(position => {
       if (watchId.current !== id) return
       const { latitude, longitude, accuracy } = position.coords
       const fix = { latitude, longitude, accuracyM: accuracy, at: position.timestamp }
-      setState(previous => ({ status: 'live', fix, point: followPoint(previous.point, fix), interrupted: false, error: null }))
-      if (!located) {
-        located = true
+      const first = last === null
+      const point = followPoint(last, fix)
+      last = point
+      setState({ status: 'live', fix, point, interrupted: false, error: null })
+      if (first) {
         firstFix.current({ latitude, longitude })
       }
     }, error => {
       if (watchId.current !== id) return
       // A lost signal keeps the last position (its age is shown) and the watch goes on; anything else ends it.
-      if (located && error.code !== error.PERMISSION_DENIED) {
+      if (last && error.code !== error.PERMISSION_DENIED) {
         setState(previous => ({ ...previous, interrupted: true }))
         return
       }
       clear()
       setState({ ...OFF, error: locationErrorText(error.code) })
+      if (last) lost.current(last)
     }, { enableHighAccuracy: true, timeout: LIVE_LOCATION.timeoutMs, maximumAge: 0 })
     watchId.current = id
   }, [clear])

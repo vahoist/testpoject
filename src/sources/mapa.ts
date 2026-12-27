@@ -39,6 +39,35 @@ const SUBKIND_LABELS: Record<string, string> = {
   ballistic: 'Ballistic missile'
 }
 
+/** `from_zone` codes listed in https://mapa.ua/docs/ (checked 2026-12-27). */
+const LAUNCH_ZONES = new Map(Object.entries({
+  chauda: 'Cape Chauda, Crimea',
+  crimea: 'Crimea',
+  sevastopol: 'Sevastopol, Crimea',
+  gvardiiske: 'Hvardiiske, Crimea',
+  black_sea_w: 'Black Sea (west)',
+  black_sea_e: 'Black Sea (east)',
+  novorossiysk: 'Novorossiysk, Russia',
+  primorsk: 'Primorsko-Akhtarsk, Russia',
+  eysk: 'Yeysk, Russia',
+  rostov: 'Rostov-on-Don, Russia',
+  millerovo: 'Millerovo, Russia',
+  morozovsk: 'Morozovsk, Russia',
+  kursk: 'Kursk, Russia',
+  belgorod: 'Belgorod, Russia',
+  bryansk: 'Bryansk, Russia',
+  orel: 'Orel, Russia',
+  shaykivka: 'Shaykivka, Russia',
+  baltimor: 'Baltimor (Voronezh), Russia',
+  buturlinovka: 'Buturlinovka, Russia',
+  engels: 'Engels, Russia',
+  caspian: 'Caspian Sea',
+  mozyr: 'From Belarus (Mozyr area)',
+  tot_donbas: 'Occupied Donbas',
+  tot_zap: 'Occupied Zaporizhzhia region',
+  unknown: 'Unknown'
+}))
+
 const STATUSES: ReadonlySet<string> = new Set<AirObjectStatus>(['active', 'eliminated', 'lost', 'hit_target'])
 const MAX_TRAIL_POINTS = 300
 
@@ -73,6 +102,17 @@ export function objectLabel(kind: string | null, subkind: string | null): string
   if (kind) return kindLabel(kind)
   if (subkind) return KIND_LABELS[subkind] ?? `Unclassified (source code "${subkind}")`
   return null
+}
+
+/** Null when the source names no zone; a code missing from the docs is shown as it is, never guessed. */
+export function launchZoneLabel(code: string | null): string | null {
+  if (!code) return null
+  return LAUNCH_ZONES.get(code) ?? `Other (source code "${code}")`
+}
+
+/** Either code is enough: treating a ballistic missile as anything slower would be the dangerous mistake. */
+export function isBallistic(kind: string | null, subkind: string | null): boolean {
+  return [kind, subkind].some(code => code === 'missile_ballistic' || code === 'ballistic')
 }
 
 /** Parses source `trail` points `[lon, lat, unix_ts]`, keeps valid points inside the window, oldest first. */
@@ -154,6 +194,8 @@ export function normalizeMapaObjects(objects: unknown[], receivedAt: string, now
       headingDegrees: validPosition ? heading : null,
       speedKmh: finite(object.speed_kmh) && object.speed_kmh >= 0 ? object.speed_kmh : null,
       destination: text(object.to_city),
+      launchZone: launchZoneLabel(text(object.from_zone)),
+      ballistic: isBallistic(kind, subkind),
       amount: finite(object.amount) && object.amount > 0 ? object.amount : null,
       category: categoryOf(kind ?? subkind),
       shape: shapeOf(kind, subkind),

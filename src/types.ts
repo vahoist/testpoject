@@ -23,6 +23,10 @@ export interface TargetObservation {
   speedKmh?: number | null
   /** Source-provided destination name, if any. */
   destination?: string | null
+  /** Launch zone named by the source (air objects); null when the source gives none. */
+  launchZone?: string | null
+  /** The source calls it a ballistic missile (by kind or subkind): no trajectory and no time estimate. */
+  ballistic?: boolean
   /** Number of objects in this group, as reported by the source. */
   amount?: number | null
   /** Icon category derived only from the source-provided kind code. */

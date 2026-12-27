@@ -5,6 +5,7 @@ import type { TargetObservation } from '../types'
 import type { OblastAlert } from '../lib/regionAlerts'
 import { geodesicCircle, type Point } from '../lib/geodesic'
 import { trajectoryLine } from '../lib/trajectory'
+import { formatArrival, needsShelterNow } from '../lib/arrival'
 import { minutesAgo } from '../lib/freshness'
 import { MOBILE_QUERY, matchesQuery } from '../hooks/useMediaQuery'
 import { formatTime } from './format'
@@ -121,30 +122,88 @@ function FocusTarget({ focus, objects }: { focus: FocusRequest | null; objects: 
 /** Area shown around a point without a radius circle, km. */
 const FIT_AREA_KM = 50
 
+interface Insets { top: number; right: number; bottom: number }
+
+/** Position of an overlay on the map, or undefined when it is not shown. */
+function overlayBox(map: L.Map, selector: string): DOMRect | undefined {
+  const box = map.getContainer().parentElement?.querySelector(selector)?.getBoundingClientRect()
+  return box && box.height > 0 ? box : undefined
+}
+
+/**
+ * Space taken by the target list (bottom sheet on portrait phones, right side elsewhere) and by the point chip or
+ * radius question (at the top on portrait phones, at the bottom elsewhere).
+ */
+function overlayInsets(map: L.Map): Insets {
+  const box = map.getContainer().getBoundingClientRect()
+  const list = overlayBox(map, '.targets-panel')
+  const chip = overlayBox(map, '.point-overlay')
+  const status = overlayBox(map, '.status-line-overlay') // not shown on desktop
+  let [top, right, bottom] = [status ? status.bottom - box.top : 60, 0, 0]
+  if (list && list.width > box.width * 0.9) bottom = list.height
+  else if (list) right = list.width
+  if (chip) {
+    if (chip.top - box.top < box.height / 3) top = chip.bottom - box.top
+    else bottom = Math.max(bottom, box.bottom - chip.top)
+  }
+  return { top, right, bottom }
+}
+
 function FitPoint({ fit }: { fit: FitRequest | null }) {
   const map = useMap()
   useEffect(() => {
     if (!fit) return
-    // Keep the area clear of the target list (bottom sheet on portrait phones, right side elsewhere) and of the
-    // point chip or radius question (at the top on portrait phones, at the bottom elsewhere).
-    const box = map.getContainer().getBoundingClientRect()
-    const overlay = (selector: string) => map.getContainer().parentElement?.querySelector(selector)?.getBoundingClientRect()
-    const list = overlay('.targets-panel')
-    const chip = overlay('.point-overlay')
-    const status = overlay('.status-line-overlay') // zero-sized on desktop, where it is not shown
-    let [top, right, bottom] = [status?.height ? status.bottom - box.top : 60, 0, 0]
-    if (list && list.width > box.width * 0.9) bottom = list.height
-    else if (list) right = list.width
-    if (chip && chip.height > 0) {
-      if (chip.top - box.top < box.height / 3) top = chip.bottom - box.top
-      else bottom = Math.max(bottom, box.bottom - chip.top)
-    }
-    if (box.height - top - bottom < 60) top = 0
+    const { right, bottom, ...insets } = overlayInsets(map)
+    const top = map.getSize().y - insets.top - bottom < 60 ? 0 : insets.top
     map.fitBounds(L.latLngBounds(geodesicCircle(fit.point, fit.radiusKm ?? FIT_AREA_KM)), {
       paddingTopLeft: [10, top + 10], paddingBottomRight: [right + 10, bottom + 10]
     })
   }, [fit, map])
   return null
+}
+
+/**
+ * Moves the map once each time a popup opens, so that the overlays do not cover its first lines (the shelter message).
+ * Replaces Leaflet's autoPan, which ignores the overlays and pulls the map back at every re-render of an open popup.
+ */
+function PanPopupIntoView() {
+  const map = useMap()
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    let frame = 0
+    const pan = () => {
+      const popup = ref.current?.closest('.leaflet-popup')?.getBoundingClientRect()
+      if (!popup) return
+      const box = map.getContainer().getBoundingClientRect()
+      const insets = overlayInsets(map)
+      const buttons = overlayBox(map, '.locate-button')
+      const portraitPhone = overlayBox(map, '.gear-button') !== undefined && insets.right === 0
+      const top = box.top + 8 + (portraitPhone && buttons ? Math.max(insets.top, buttons.bottom - box.top) : insets.top)
+      const left = box.left + 8 + (!portraitPhone && buttons ? buttons.right - box.left : 0)
+      // When it does not fit, the top left corner wins: the text starts there.
+      const shift = (start: number, end: number, min: number, max: number) =>
+        start < min ? start - min : end > max ? Math.max(0, Math.min(end - max, start - min)) : 0
+      const dx = shift(popup.left, popup.right, left, box.right - insets.right - 8)
+      const dy = shift(popup.top, popup.bottom, top, box.bottom - insets.bottom - 8)
+      if (dx || dy) map.panBy([dx, dy])
+    }
+    // The popup gets its final position right after this event or the first mount of its content.
+    const schedule = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(pan)
+    }
+    // The content stays mounted when the popup closes, so later openings are only visible as events.
+    const onOpen = (event: L.PopupEvent) => {
+      if (ref.current && event.popup.getElement()?.contains(ref.current)) schedule()
+    }
+    schedule()
+    map.on('popupopen', onOpen)
+    return () => {
+      cancelAnimationFrame(frame)
+      map.off('popupopen', onOpen)
+    }
+  }, [map])
+  return <span ref={ref} hidden />
 }
 
 /** Keeps a followed position in view, unless the user has moved the map away from it. */
@@ -175,6 +234,8 @@ interface Props {
   oblastAlerts: OblastAlert[]
   regionsStale: boolean
   airObjects: TargetObservation[]
+  /** Estimated minutes to the selected point by object id; only for objects that qualify. */
+  arrivals: ReadonlyMap<string, number>
   selectedPoint: Point | null
   /** The selected point follows the device position. */
   live: boolean
@@ -191,7 +252,7 @@ interface Props {
 }
 
 export function AlertMap(props: Props) {
-  const { oblastAlerts, regionsStale, airObjects, selectedPoint, live, onSelect, radiusEnabled, radiusKm, scaleEnabled, trajectoryKm, layers, highlightId, onHighlight, focus, fit } = props
+  const { oblastAlerts, regionsStale, airObjects, arrivals, selectedPoint, live, onSelect, radiusEnabled, radiusKm, scaleEnabled, trajectoryKm, layers, highlightId, onHighlight, focus, fit } = props
   const shapes = useOblastShapes()
   const circle = useMemo(
     () => selectedPoint && radiusEnabled ? geodesicCircle(selectedPoint, radiusKm) : null,
@@ -206,11 +267,11 @@ export function AlertMap(props: Props) {
         return {
           object,
           appearance,
-          // A heading is only meaningful while the object is still flying.
-          trajectory: appearance.status === 'active'
+          // A heading is only meaningful while the object is still flying; a ballistic missile does not follow it.
+          trajectory: appearance.status === 'active' && !object.ballistic
             ? trajectoryLine({ latitude: object.latitude!, longitude: object.longitude! }, object.headingDegrees, trajectoryKm)
             : null,
-          trail: object.trail && object.trail.length > 1
+          trail: !object.ballistic && object.trail && object.trail.length > 1
             ? object.trail.map(point => [point.latitude, point.longitude] as [number, number])
             : null
         }
@@ -267,6 +328,7 @@ export function AlertMap(props: Props) {
       {layers.air && placed.map(({ object, appearance }) => {
         const label = `${object.type ?? 'Unclassified air object'} (${appearance.statusLabel.toLowerCase()}, ${minutesAgo(object.observedAt)}): ${object.displayName}`
         const highlighted = highlightId === object.id
+        const arrival = arrivals.get(object.id)
         return (
           <Marker key={object.id} position={[object.latitude!, object.longitude!]}
             icon={airIcon(appearance, object.amount ?? 1, highlighted)}
@@ -276,11 +338,17 @@ export function AlertMap(props: Props) {
               mouseout: () => onHighlight(null),
               click: () => onHighlight(object.id)
             }}>
-            <Popup>
+            <Popup autoPan={false}>
+              <PanPopupIntoView />
               <p className="popup-entry">
+                {needsShelterNow(object) && (
+                  <span className="shelter-now popup-shelter">Ballistic missile: go to shelter now. It can arrive within minutes.</span>
+                )}
                 <strong>{object.type ?? 'Unclassified air object'}</strong>{object.amount && object.amount > 1 ? ` × ${object.amount}` : ''}<br />
+                {arrival !== undefined && <>Time to {live ? 'your position' : 'the selected point'}: <strong>{formatArrival(arrival)}</strong> (rough estimate; ignores air defence and turns)<br /></>}
                 Status (source): {appearance.statusLabel}<br />
                 Report: {object.displayName}<br />
+                Launch zone (source): {object.launchZone ?? 'not provided'}<br />
                 Heading: {object.headingDegrees !== null && object.headingDegrees !== undefined ? `${Math.round(object.headingDegrees)}°` : 'not provided'}
                 {object.speedKmh ? ` · ${Math.round(object.speedKmh)} km/h` : ''}<br />
                 {object.destination ? <>Destination (source): {object.destination}<br /></> : null}
@@ -294,7 +362,7 @@ export function AlertMap(props: Props) {
       {selectedPoint && (
         <Marker key={live ? 'live' : 'fixed'} position={[selectedPoint.latitude, selectedPoint.longitude]} icon={selectedIcon}
           title={live ? 'Your position' : 'Selected point'} alt={live ? 'Your position' : 'Selected point'} zIndexOffset={1000}>
-          <Popup>{live ? 'Your position' : 'Selected point'}</Popup>
+          <Popup autoPan={false}><PanPopupIntoView />{live ? 'Your position' : 'Selected point'}</Popup>
         </Marker>
       )}
       {circle && (

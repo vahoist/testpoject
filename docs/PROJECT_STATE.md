@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-27 (live "My location"; no distance over Russia, #35)._
+_Last updated: 2026-12-27 (launch zones, time to the point, ballistic warning; no distance over Russia, #35)._
 
 ## 1. What the app is
 
@@ -31,6 +31,13 @@ Two data layers, both shown on one map and in two tables:
 - Trajectories only along a source-provided `heading`; trends only for `locationKind: 'target'` with the same `id`.
   A trend compares the target's previous and current positions, both measured from the current selected point, so it shows
   the target's movement and never the user's.
+- The time to the selected point is shown only for `active`, non-ballistic objects reported in the last 5 minutes whose source
+  heading is within 20° of the point (`ARRIVAL_ESTIMATE` in `config.ts`), rounded, and labelled as an estimate that ignores
+  air defence. Missing speed or heading means no estimate.
+- Ballistic missiles (by kind or subkind) never get a trajectory, a trail or a time; active ones reported in the last 15 minutes say
+  "go to shelter now".
+- Launch zones are source text (`from_zone`), never a position. Never use map.ukrainealarm.com: its terms forbid collecting
+  target data ([DATA_SOURCES.md](../DATA_SOURCES.md#official-air-alert-map-checked-2026-12-27-not-used)).
 - The device location is requested only when "My location" is pressed, kept in memory only, and never stored or sent to any
   service. Always show its accuracy and age: browsers do not say whether it comes from GPS, Wi-Fi or the IP address.
 - Regional alerts are drawn as **whole oblast shapes** (whole oblast vs part of it), never as target positions.
@@ -46,7 +53,7 @@ Two data layers, both shown on one map and in two tables:
 src/
   sources/   adapter.ts (SourceAdapter interface) · mapa.ts (air objects) · siren.ts (regional snapshot)
              regions.ts (oblast names/reference coords by UkraineAlarm State ID)
-  lib/       distance (haversine) · geodesic (circle, destinationPoint) · trajectory · trends · freshness
+  lib/       distance (haversine) · geodesic (circle, destinationPoint, initialBearing) · arrival (time to the point, shelter rule) · trajectory · trends · freshness
              retry (bounded retry + poll backoff) · signals (AbortSignal fallbacks for old Safari) · snapshot (merge)
              regionAlerts (aggregate alerts per oblast: whole/part, air or other)
              territory (isOverRussia: point-in-polygon on the Russia outline)
@@ -54,7 +61,7 @@ src/
              placeSearch (offline settlement index: KMU-2010 transliteration, normalisation, ranking; lazy loader)
   hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
              trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
-             useLiveLocation (watchPosition on/off, lost signal, errors)
+             useLiveLocation (watchPosition on/off, lost signal, errors; keeps the last position if permission is withdrawn)
              useMediaQuery (MOBILE_QUERY: keep it equal to the small-screen block in styles.css)
   components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
@@ -117,7 +124,10 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
   updating `MOBILE_OVERLAYS` in `tests/app.spec.ts`.
 - **My location:** Playwright simulates the position; real GPS (Android, iPhone, installed app) still needs a check by hand.
   Browsers normally pause updates while the page is hidden. Following is not resumed after a reload. Only moves of 10 m or
-  more move the point (`LIVE_LOCATION` in `config.ts`). `FitPoint` in `AlertMap.tsx` measures the overlays by class name.
+  more move the point (`LIVE_LOCATION` in `config.ts`). `FitPoint` and
+  `PanPopupIntoView` in `AlertMap.tsx` measure the overlays by class name (popups open clear of them; Leaflet's autoPan is off).
+- **Launch zones:** `from_zone` is confirmed by the mapa.ua docs and by one saved live sample (2026-12-20), not by a check
+  during an attack: mapa.ua is not reachable from the cloud environment. Check on the live site how often it is filled in.
 - **Hideable sections (#44):** disclaimer, header, legend, status card and the full table are stored in localStorage as
   `section-disclaimer`, `-header`, `-legend`, `-status`, `-air-table`. Closed sections must still show the "approximate"
   label and any stale/unavailable/offline state. Anything that resizes the map without a window resize relies on
@@ -139,8 +149,8 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
   partial name returns loose matches: they are listed under the settlements, never instead of them. Refresh `places.json` with `scripts/build-places.mjs` about yearly (renamings). The PWA precache is
   ≈2 MB, close to Workbox's 2 MiB per-file limit only for the places chunk (≈1.47 MB raw).
 - **Early warning (#35):** research in [DATA_SOURCES.md](../DATA_SOURCES.md#research-air-objects-over-russian-territory-35-2026-12-21).
-  No radar-grade source exists; the best candidate is mapa.ua `from_zone` (launch zone per object). Next: verify it
-  against live `/current`, then show launch zones. ADS-B, AIS are not recommended. Owner also wants to see what happens
+  No radar-grade source exists; mapa.ua `from_zone` launch zones are now shown (see "Launch zones" above). ADS-B, AIS
+  are not recommended. Owner also wants to see what happens
   over Russia: Russian-side channels/maps report Ukrainian drones by region only, with no API; a region-level Russia
   layer via an Actions snapshot of chosen Telegram sources is possible (owner picks sources).
 - PWA icon is a single SVG; PNG icons (192/512) would improve install prompts on some platforms.
@@ -165,3 +175,5 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-26 | Find lists the settlement suggestions first, then Nominatim results (duplicates within 2 km dropped); identical rows show coordinates | #41; Find with a partial name replaced good suggestions with one unrelated OSM hit |
 | 2026-12-26 | Five page sections can be hidden; the disclaimer only collapses, and the header button lives in that bar | #44, covers #31; the label must stay visible, so the bar is the one place that is always there |
 | 2026-12-27 | "My location" follows the device (near real time); the radius question appears once; trends measured from the current point | Owner chose live tracking; the old rule reset the trends at every move of the point |
+| 2026-12-27 | Time to the point only for reports under 5 min and headings within 20°; the report's age is subtracted | Older positions and other directions would give a false time; the owner asked for fresh targets heading to the point |
+| 2026-12-27 | "Go to shelter now" for ballistic missiles only while the report is under 15 min old | A ballistic flight lasts minutes; a permanent message would be ignored |

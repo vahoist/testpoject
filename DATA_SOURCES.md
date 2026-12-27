@@ -28,6 +28,7 @@ Each alert record has `regionId`, `regionType` (`State` / `District` / `Communit
 | [Siren](https://github.com/PaulAnnekov/uasiren) | Regional alerts (oblast/district/community) | No key, 50 req/min/IP | No | **Yes** (via Actions snapshot) |
 | [UkraineAlarm API](https://api.ukrainealarm.com/swagger/index.html) | Regional alerts, history (the upstream behind Siren) | API key on request | Not verified | No (key cannot be kept secret in a static site) |
 | [alerts.in.ua](https://devs.alerts.in.ua/) | Regional alerts, history | App token on request | Not verified | No (same reason) |
+| [Air Alert map](https://map.ukrainealarm.com) | Regional alerts; air targets | Targets need a Diia sign-in; collecting or distributing target data is forbidden | Not checked | **No** (terms) |
 | [mapa.ua](https://mapa.ua/docs/) | **Individual air objects** (drones, missiles, bombs): position, heading, speed, trail, predicted position, target city, status | No key; open for personal and open-data/OSINT use; key requested for large-scale public or commercial use | **Yes** (`*`) | **Yes** (browser, `/current` only) |
 
 ### mapa.ua API (checked 2026-12-20)
@@ -63,10 +64,26 @@ timestamp, stable identity, and direction, so it powers the target markers, dist
 - Type labels come from the source `subkind` when it is more specific (`banderol`, `x101`, `kalibr`, …; live data
   reports Banderol as `kind: drone_jet`), otherwise from `kind`; unknown codes show as "Unclassified (source code …)".
 - `trail` points (`[lon, lat, unix_ts]`) inside the window are drawn as a dashed line; nothing is interpolated.
-- Trajectories are drawn geodesically along the source `heading`; trends compare the same `id` between updates.
+- Trajectories are drawn geodesically along the source `heading` (never for ballistic missiles); trends compare the same `id` between updates.
 - Production CSP allows `connect-src https://mapa.ua`.
 
-`map.ukrainianalarm.com` could not be reached (DNS failure) and is not used.
+- `from_zone` (launch zone) is shown as text in the popup and the table, and never drawn as a position. The docs list 25
+  codes (checked 2026-12-27), including `unknown`; a code missing from the list is shown as it is. The only live evidence
+  is `tot_zap` in the sample saved from `/current` on 2026-12-20: how often the field is filled in has not been checked.
+- **Time to the selected point** is computed in the browser: distance ÷ `speed_kmh`, minus the age of the report. Only for
+  `active` objects reported in the last 5 minutes whose `heading` is within 20° of the direction to the point. It is
+  rounded and labelled as an estimate that ignores air defence and turns. The docs give one approximate speed per type,
+  and the examples match it, so treat `speed_kmh` as typical for the type and not as a measurement.
+- **Ballistic missiles** (`missile_ballistic` or subkind `ballistic`) get no trajectory, no trail and no time estimate. While the
+  object is `active` and was reported in the last 15 minutes, the app says "go to shelter now" instead.
+
+### Official Air Alert map (checked 2026-12-27, not used)
+
+[map.ukrainealarm.com](https://map.ukrainealarm.com) is the map of the official "Повітряна тривога" (Air Alert) app. (An
+earlier version of this file named a wrong host, `map.ukrainianalarm.com`, which does not exist in DNS.) Regional alerts
+are open there, but targets need a sign-in through Diia. The page says that by using the map you agree not to collect or
+distribute target data in any way, including by automated means, and that breaking this can end your access. **The app
+does not use it**: no requests, no scraping, no copied data.
 
 ## Research: air objects over Russian territory (#35, 2026-12-21)
 
@@ -159,8 +176,8 @@ distance. Points within a few kilometres of the border may fall either way.
 
 ### 5. Critical review (2026-12-21)
 
-- `from_zone` and positions outside Ukraine are from the mapa.ua docs only; no live check yet (mapa.ua is not reachable
-  from the research environment). Confirm during an attack before building on it.
+- `from_zone` is confirmed by the docs and one saved live sample (see above); positions outside Ukraine are still
+  unchecked during an attack (mapa.ua is not reachable from the research environment).
 - KONTUR's "public API" is claimed on its site; no docs or terms were found.
 - Telegram channel names and handles were taken from news articles and public previews; they change often.
 - Subscriber counts and "earlier than officials" claims come from Russian regional media, not measured.
@@ -168,8 +185,7 @@ distance. Points within a few kilometres of the border may fall either way.
 
 ### Recommendation
 
-1. **Early warning (Ukraine):** use mapa.ua `from_zone` ("launched from: Kursk region / Black Sea / Engels …") in
-   popups and tables after a live check. No new host or key.
+1. **Early warning (Ukraine):** mapa.ua `from_zone` is now shown in popups and tables (2026-12-27). No new host or key.
 2. **Over Russia:** keep the distance rule above (done). If the owner wants a Russia layer, build it region-level from
    an Actions snapshot of chosen Telegram sources, labelled unverified.
 3. Keep ADS-B, AIS, satellites and NOTAMs out: they do not see these threats in time.
