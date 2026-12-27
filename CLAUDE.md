@@ -22,6 +22,7 @@ steps, open issues, and decision log. Update it in the same PR whenever any of t
 
 - Never invent positions, types, headings, timestamps, or source status.
 - Air objects (mapa.ua) are approximate and open-source-derived; regional-alert markers are oblast-centre references.
+- The user's location ("My location") stays in the browser's memory: never store it or send it to any service.
 - `dist/` and `public/alert-snapshot.json` are build outputs; never commit them.
 - Work on a feature branch → PR (CI must pass) → merge → verify the deploy and the live site.
 

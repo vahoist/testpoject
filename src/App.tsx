@@ -4,10 +4,11 @@ import { mapaAdapter, statusCounts } from './sources/mapa'
 import { useAlertFeed } from './hooks/useAlertFeed'
 import { usePersistentBoolean, usePersistentNumber } from './hooks/usePersistentState'
 import { useDistanceRows, type SortMode } from './hooks/useDistanceRows'
+import { useLiveLocation } from './hooks/useLiveLocation'
 import type { Point } from './lib/geodesic'
 import { aggregateOblastAlerts } from './lib/regionAlerts'
 import type { TargetObservation } from './types'
-import { AlertMap, type FocusRequest } from './components/AlertMap'
+import { AlertMap, type FitRequest, type FocusRequest } from './components/AlertMap'
 import { PlaceSearch } from './components/PlaceSearch'
 import { AirObjectTable } from './components/AirObjectTable'
 import { MapControls } from './components/MapControls'
@@ -16,6 +17,8 @@ import { StatusCard } from './components/StatusCard'
 import { Legend } from './components/Legend'
 import { AlertsChip } from './components/AlertsChip'
 import { PointChip } from './components/PointChip'
+import { LocateButton } from './components/LocateButton'
+import { RadiusPrompt } from './components/RadiusPrompt'
 import { Disclaimer } from './components/Disclaimer'
 import { CATEGORY_NAMES } from './components/symbols'
 import { formatUtc } from './components/format'
@@ -43,12 +46,22 @@ function App() {
   const [legendOpen, setLegendOpen] = usePersistentBoolean('section-legend', true)
   const [statusOpen, setStatusOpen] = usePersistentBoolean('section-status', true)
   const [tableOpen, setTableOpen] = usePersistentBoolean('section-air-table', true)
-  const [selectedPoint, setSelectedPoint] = useState<Point | null>(null)
+  const [radiusAsked, setRadiusAsked] = usePersistentBoolean('radius-asked', false)
+  const [fixedPoint, setFixedPoint] = useState<Point | null>(null)
+  const [fit, setFit] = useState<FitRequest | null>(null)
   const [sortMode, setSortMode] = useState<SortMode>('distance-asc')
   const [pointAnnouncement, setPointAnnouncement] = useState('')
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const [focus, setFocus] = useState<FocusRequest | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
+
+  const location = useLiveLocation(point => {
+    setFit({ point, radiusKm: radiusEnabled ? radiusKm : null })
+    setPointAnnouncement(`Following your location.${radiusAsked ? '' : ' Choose whether to show a radius around it.'}`)
+  })
+  // While the device is followed, its position is the selected point.
+  const selectedPoint = location.point ?? fixedPoint
+  const askRadius = location.point !== null && !radiusAsked
 
   const regions = useAlertFeed(sirenAdapter, refreshSeconds, 'Regional alerts')
   const air = useAlertFeed(mapaAdapter, airRefreshSeconds, 'Air objects')
@@ -74,13 +87,31 @@ function App() {
   const oblastAlerts = useMemo(() => aggregateOblastAlerts(regions.snapshot?.targets ?? EMPTY), [regions.snapshot])
   const regionsAvailable = !!regions.snapshot?.receivedAt
 
+  const { stop: stopLocation } = location
   const selectPoint = useCallback((point: Point, label?: string) => {
-    setSelectedPoint(point)
+    stopLocation()
+    setFixedPoint(point)
     setPointAnnouncement(`Selected point set to ${label ?? `${point.latitude.toFixed(4)}, ${point.longitude.toFixed(4)}`}`)
-  }, [])
+  }, [stopLocation])
+
+  /** Stops following; the last position stays as an ordinary selected point. */
+  const stopFollowing = () => {
+    if (location.point) setFixedPoint(location.point)
+    stopLocation()
+    setPointAnnouncement('Stopped following your location')
+  }
+
+  const answerRadius = (km: number | null) => {
+    setRadiusAsked(true)
+    setRadiusEnabled(km !== null)
+    if (km === null) return
+    setRadiusKm(km)
+    if (location.point) setFit({ point: location.point, radiusKm: km })
+  }
 
   const clearPoint = () => {
-    setSelectedPoint(null)
+    stopLocation()
+    setFixedPoint(null)
     setPointAnnouncement('Selected point cleared')
   }
 
@@ -135,7 +166,8 @@ function App() {
           airObjects={visibleAirObjects}
           selectedPoint={selectedPoint}
           onSelect={selectPoint}
-          radiusEnabled={radiusEnabled}
+          live={location.point !== null}
+          radiusEnabled={radiusEnabled && !askRadius}
           radiusKm={radiusKm}
           scaleEnabled={scaleEnabled}
           trajectoryKm={trajectoryKm}
@@ -143,6 +175,7 @@ function App() {
           highlightId={highlightId}
           onHighlight={setHighlightId}
           focus={focus}
+          fit={fit}
         />
 
         <div className="overlay search-overlay">
@@ -151,6 +184,8 @@ function App() {
 
         <button type="button" className="overlay gear-button" aria-label="Layers, settings and legend"
           aria-expanded={drawerOpen} aria-controls="map-controls" onClick={() => setDrawerOpen(value => !value)}>⚙</button>
+
+        {location.supported && <LocateButton status={location.status} onStart={location.start} onStop={stopFollowing} />}
 
         <div className={`overlay controls-overlay${drawerOpen ? ' open' : ''}`} id="map-controls">
           <div className="drawer-top">
@@ -175,10 +210,20 @@ function App() {
           </MapControls>
         </div>
 
-        {selectedPoint && (
-          <PointChip point={selectedPoint} radiusEnabled={radiusEnabled} setRadiusEnabled={setRadiusEnabled}
-            radiusKm={radiusKm} setRadiusKm={setRadiusKm} onClear={clearPoint} />
-        )}
+        <div className="overlay point-overlay">
+          {location.error && (
+            <p className="locate-error" role="alert">
+              {location.error}
+              <button type="button" className="icon-button" aria-label="Close location message" onClick={location.dismissError}>✕</button>
+            </p>
+          )}
+          {askRadius && <RadiusPrompt radiusKm={radiusKm} onAnswer={answerRadius} />}
+          {selectedPoint && !askRadius && (
+            <PointChip point={selectedPoint} live={location.fix && { fix: location.fix, interrupted: location.interrupted }}
+              radiusEnabled={radiusEnabled} setRadiusEnabled={setRadiusEnabled}
+              radiusKm={radiusKm} setRadiusKm={setRadiusKm} onClear={clearPoint} />
+          )}
+        </div>
 
         <div className="overlay targets-overlay">
           <TargetsPanel rows={airRows} hasPoint={selectedPoint !== null} highlightId={highlightId}
@@ -219,6 +264,8 @@ function App() {
           Settlements: KATOTTG register, centre points © OpenStreetMap contributors (ODbL 1.0) via
           {' '}<a href="https://github.com/alexbabintsev/ua-geo">ua-geo</a>. Suggestions are computed on your device;
           the search text is sent to OpenStreetMap Nominatim only when you press Find.
+          Your location is requested only when you press My location; it stays in this browser and is not saved. The map
+          loads OpenStreetMap tiles for the area it shows.
         </p>
         <p className="sr-only" aria-live="polite">{pointAnnouncement}</p>
         <p className="sr-only" aria-live="polite">{air.announcement}</p>
