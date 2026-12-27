@@ -80,7 +80,7 @@ export function TargetsPanel({ rows, arrivals, hasPoint, highlightId, onHighligh
                       </span>
                     </span>
                     <span className={`target-distance ${trend}`}>
-                      {row.distance !== null ? `${Math.round(row.distance)} km` : ''}{trend === 'closer' ? ' ↓' : trend === 'farther' ? ' ↑' : ''}
+                      {row.distance !== null ? `${Math.round(row.distance)} km` : row.overRussia ? 'over RU' : ''}{trend === 'closer' ? ' ↓' : trend === 'farther' ? ' ↑' : ''}
                     </span>
                   </button>
                 </li>

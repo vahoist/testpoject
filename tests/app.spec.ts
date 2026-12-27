@@ -243,6 +243,16 @@ test('supports manual point selection, distances, and clearing', async ({ page }
   await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeHidden()
 })
 
+test('shows objects over Russia without a distance', async ({ page }) => {
+  await serveSnapshot(page, snapshot())
+  await serveMapa(page, mapaBody([airObject(), airObject({ id: 202, title: 'Шахед над Курськом', lat: 51.73, lon: 36.19 })]))
+  await page.goto('./')
+  await expect(page.locator('.air-icon')).toHaveCount(2)
+  await clickMapCentre(page)
+  await expect(page.getByRole('cell', { name: /^\d+\.\d km$/ })).toHaveCount(1)
+  await expect(page.getByRole('cell', { name: 'Over Russia (not counted)' })).toHaveCount(1)
+})
+
 test('shows the launch zone, a time estimate to the point, and a shelter message for ballistic missiles', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation({ latitude: 50.0, longitude: 31.0, accuracy: 30 })
