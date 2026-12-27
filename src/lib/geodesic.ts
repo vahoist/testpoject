@@ -18,6 +18,16 @@ export function destinationPoint(origin: Point, bearingDegrees: number, distance
   return { latitude: toDegrees(lat2), longitude: ((toDegrees(lon2) + 540) % 360) - 180 }
 }
 
+/** Initial great-circle bearing from `origin` to `destination`, degrees from north (0–360). */
+export function initialBearing(origin: Point, destination: Point): number {
+  const lat1 = toRadians(origin.latitude)
+  const lat2 = toRadians(destination.latitude)
+  const dLon = toRadians(destination.longitude - origin.longitude)
+  const y = Math.sin(dLon) * Math.cos(lat2)
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon)
+  return (toDegrees(Math.atan2(y, x)) + 360) % 360
+}
+
 /** Polygon vertices approximating a geodesic circle (all vertices exactly `radiusKm` away). */
 export function geodesicCircle(center: Point, radiusKm: number, segments = 96): [number, number][] {
   const points: [number, number][] = []

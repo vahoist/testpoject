@@ -243,6 +243,65 @@ test('supports manual point selection, distances, and clearing', async ({ page }
   await expect(page.getByRole('button', { name: 'Clear selected point' })).toBeHidden()
 })
 
+test('shows the launch zone, a time estimate to the point, and a shelter message for ballistic missiles', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 50.0, longitude: 31.0, accuracy: 30 })
+  await serveSnapshot(page, snapshot())
+  // North of the point, flying south: 111 km at 330 km/h, reported 1 minute ago: about 20 minutes.
+  await serveMapa(page, mapaBody([
+    airObject({ id: 1, title: 'Toward', lat: 51.0, lon: 31.0, heading: 180, speed_kmh: 330, from_zone: 'kursk' }),
+    airObject({ id: 2, title: 'Away', lat: 49.0, lon: 31.0, heading: 180, from_zone: 'unknown' }),
+    airObject({ id: 3, title: 'Ballistic', kind: 'missile_ballistic', subkind: 'missile_ballistic', lat: 48.0, lon: 31.0, heading: 0, speed_kmh: 7500,
+      trail: [[31.0, 47.5, nowSec() - 120], [31.0, 48.0, nowSec() - 60]] })
+  ]))
+  await page.goto('./')
+  const row = (title: string) => page.locator('#air-table tbody tr', { hasText: title })
+  const cell = (title: string, label: string) => row(title).locator(`td[data-label="${label}"]`)
+  await expect(cell('Toward', 'Launch zone')).toHaveText('Kursk, Russia')
+  await expect(cell('Away', 'Launch zone')).toHaveText('Unknown')
+  await expect(cell('Ballistic', 'Launch zone')).toHaveText('Not provided')
+  await expect(cell('Toward', 'Time (estimate)')).toHaveText('—') // no point yet
+  await expect(cell('Ballistic', 'Time (estimate)')).toHaveText('Go to shelter now')
+  // No lines for the ballistic missile.
+  await expect(page.locator('path.trajectory-line')).toHaveCount(2)
+  await expect(page.locator('path.trail-line')).toHaveCount(0)
+
+  await page.evaluate(() => localStorage.setItem('radius-asked', 'true'))
+  await page.reload()
+  await locateButton(page).click()
+  await expect(cell('Toward', 'Time (estimate)')).toHaveText('about 20 min')
+  await expect(cell('Away', 'Time (estimate)')).toHaveText('—')
+  await expect(cell('Ballistic', 'Time (estimate)')).toHaveText('Go to shelter now')
+  await expect(page.locator('.target-row', { hasText: 'about 20 min (estimate)' })).toHaveCount(1)
+  await expect(page.locator('.target-row', { hasText: 'Go to shelter now' })).toHaveCount(1)
+
+  // The estimate follows the device: half the distance, half the time.
+  await context.setGeolocation({ latitude: 50.5, longitude: 31.0, accuracy: 30 })
+  await expect(cell('Toward', 'Time (estimate)')).toHaveText('about 10 min')
+
+  const popup = page.locator('.leaflet-popup-content')
+  await page.locator('.air-icon[title*="Toward"]').dispatchEvent('click')
+  await expect(popup).toContainText('Launch zone (source): Kursk, Russia')
+  await expect(popup).toContainText('Time to your position: about 10 min (rough estimate; ignores air defence and turns)')
+  await page.locator('.air-icon[title*="Ballistic"]').dispatchEvent('click')
+  await expect(popup.last()).toContainText('Ballistic missile: go to shelter now.')
+  await expect(popup.last()).not.toContainText('Time to')
+  // The map moves so that no overlay covers the message (a trial click checks what is on top).
+  await expect(popup).toHaveCount(1)
+  await page.locator('.popup-shelter').click({ trial: true, position: { x: 8, y: 8 } })
+  // Again after closing it and moving the map, so that the popup would open under the search bar.
+  await page.locator('.leaflet-popup-close-button').click()
+  await expect(popup).toHaveCount(0)
+  const marker = page.locator('.air-icon[title*="Ballistic"]')
+  const top = (await marker.boundingBox())!.y
+  await page.locator('.leaflet-container').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(async () => (await marker.boundingBox())!.y).toBeLessThan(top - 60)
+  await marker.dispatchEvent('click')
+  await page.locator('.popup-shelter').click({ trial: true, position: { x: 8, y: 8 } })
+})
+
 test('sets the radius of the circle from the selected-point chip', async ({ page }) => {
   await serveSnapshot(page, snapshot())
   await serveMapa(page, mapaBody([airObject()]))
@@ -355,6 +414,7 @@ test('explains blocked and unavailable locations and keeps the selected point', 
         else {
           onFix({ coords: { latitude: 50.45, longitude: 30.52, accuracy: 20 }, timestamp: Date.now() } as GeolocationPosition)
           setTimeout(() => onError!(fail(2)), 50)
+          window.addEventListener('test-withdraw-permission', () => onError!(fail(1)))
         }
       }, 50)
       return current
@@ -374,6 +434,10 @@ test('explains blocked and unavailable locations and keeps the selected point', 
   await expect(page.getByRole('alert')).toHaveCount(0)
   await page.getByRole('button', { name: 'No radius' }).click()
   await expect(page.locator('.point-chip')).toContainText('no signal, last')
+  // Withdrawn permission keeps the last position instead of going back to the point chosen before.
+  await page.evaluate(() => window.dispatchEvent(new Event('test-withdraw-permission')))
+  await expect(page.getByRole('alert')).toContainText('Location is blocked')
+  await expect(page.locator('.point-chip')).toContainText('Point 50.450, 30.520')
 })
 
 test('trends show target movement while the followed point moves', async ({ page, context }, testInfo) => {

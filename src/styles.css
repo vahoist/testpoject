@@ -182,6 +182,8 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .air-glyph { display: inline-flex; vertical-align: middle; flex: none; }
 .popup-entry { margin: 0 0 8px; }
 .popup-entry:last-child { margin-bottom: 0; }
+.shelter-now { color: #b42318; font-weight: 800; }
+.popup-shelter { display: block; margin-bottom: 6px; padding: 6px 8px; border-left: 4px solid #b42318; background: #fee4e2; }
 
 /* Full table below the map */
 .distance-section { margin: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }

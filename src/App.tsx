@@ -4,8 +4,10 @@ import { mapaAdapter, statusCounts } from './sources/mapa'
 import { useAlertFeed } from './hooks/useAlertFeed'
 import { usePersistentBoolean, usePersistentNumber } from './hooks/usePersistentState'
 import { useDistanceRows, type SortMode } from './hooks/useDistanceRows'
+import { useNow } from './hooks/useNow'
 import { useLiveLocation } from './hooks/useLiveLocation'
 import type { Point } from './lib/geodesic'
+import { arrivalMinutes } from './lib/arrival'
 import { aggregateOblastAlerts } from './lib/regionAlerts'
 import type { TargetObservation } from './types'
 import { AlertMap, type FitRequest, type FocusRequest } from './components/AlertMap'
@@ -58,7 +60,7 @@ function App() {
   const location = useLiveLocation(point => {
     setFit({ point, radiusKm: radiusEnabled ? radiusKm : null })
     setPointAnnouncement(`Following your location.${radiusAsked ? '' : ' Choose whether to show a radius around it.'}`)
-  })
+  }, setFixedPoint)
   // While the device is followed, its position is the selected point.
   const selectedPoint = location.point ?? fixedPoint
   const askRadius = location.point !== null && !radiusAsked
@@ -84,6 +86,16 @@ function App() {
   )
   const inactiveHiddenCount = allAirObjects.length - visibleAirObjects.length
   const airRows = useDistanceRows(visibleAirObjects, air.snapshot?.receivedAt ?? '', selectedPoint, sortMode)
+  // Ticks by itself, so an estimate also ages and disappears when updates stop (offline, source down).
+  const now = useNow(5_000)
+  const arrivals = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const { target, distance } of airRows) {
+      const minutes = arrivalMinutes(target, distance, selectedPoint, now)
+      if (minutes !== null) map.set(target.id, minutes)
+    }
+    return map
+  }, [airRows, selectedPoint, now])
   const oblastAlerts = useMemo(() => aggregateOblastAlerts(regions.snapshot?.targets ?? EMPTY), [regions.snapshot])
   const regionsAvailable = !!regions.snapshot?.receivedAt
 
@@ -164,6 +176,7 @@ function App() {
           oblastAlerts={oblastAlerts}
           regionsStale={regions.snapshot?.sourceStatus === 'stale'}
           airObjects={visibleAirObjects}
+          arrivals={arrivals}
           selectedPoint={selectedPoint}
           onSelect={selectPoint}
           live={location.point !== null}
@@ -226,7 +239,7 @@ function App() {
         </div>
 
         <div className="overlay targets-overlay">
-          <TargetsPanel rows={airRows} hasPoint={selectedPoint !== null} highlightId={highlightId}
+          <TargetsPanel rows={airRows} arrivals={arrivals} hasPoint={selectedPoint !== null} highlightId={highlightId}
             onHighlight={setHighlightId} onFocus={focusTarget} onOpenTable={() => setTableOpen(true)} />
         </div>
 
@@ -244,6 +257,7 @@ function App() {
         open={tableOpen}
         setOpen={setTableOpen}
         rows={airRows}
+        arrivals={arrivals}
         snapshot={air.snapshot}
         hasPoint={selectedPoint !== null}
         sortMode={sortMode}
