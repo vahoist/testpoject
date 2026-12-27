@@ -163,15 +163,15 @@ function FitPoint({ fit }: { fit: FitRequest | null }) {
 }
 
 /**
- * Moves the map once when a popup opens, so that the overlays do not cover its first lines (the shelter message).
+ * Moves the map once each time a popup opens, so that the overlays do not cover its first lines (the shelter message).
  * Replaces Leaflet's autoPan, which ignores the overlays and pulls the map back at every re-render of an open popup.
  */
 function PanPopupIntoView() {
   const map = useMap()
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
-    // The popup gets its final position right after its content is mounted.
-    const frame = requestAnimationFrame(() => {
+    let frame = 0
+    const pan = () => {
       const popup = ref.current?.closest('.leaflet-popup')?.getBoundingClientRect()
       if (!popup) return
       const box = map.getContainer().getBoundingClientRect()
@@ -186,8 +186,22 @@ function PanPopupIntoView() {
       const dx = shift(popup.left, popup.right, left, box.right - insets.right - 8)
       const dy = shift(popup.top, popup.bottom, top, box.bottom - insets.bottom - 8)
       if (dx || dy) map.panBy([dx, dy])
-    })
-    return () => cancelAnimationFrame(frame)
+    }
+    // The popup gets its final position right after this event or the first mount of its content.
+    const schedule = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(pan)
+    }
+    // The content stays mounted when the popup closes, so later openings are only visible as events.
+    const onOpen = (event: L.PopupEvent) => {
+      if (ref.current && event.popup.getElement()?.contains(ref.current)) schedule()
+    }
+    schedule()
+    map.on('popupopen', onOpen)
+    return () => {
+      cancelAnimationFrame(frame)
+      map.off('popupopen', onOpen)
+    }
   }, [map])
   return <span ref={ref} hidden />
 }
@@ -348,7 +362,7 @@ export function AlertMap(props: Props) {
       {selectedPoint && (
         <Marker key={live ? 'live' : 'fixed'} position={[selectedPoint.latitude, selectedPoint.longitude]} icon={selectedIcon}
           title={live ? 'Your position' : 'Selected point'} alt={live ? 'Your position' : 'Selected point'} zIndexOffset={1000}>
-          <Popup>{live ? 'Your position' : 'Selected point'}</Popup>
+          <Popup autoPan={false}><PanPopupIntoView />{live ? 'Your position' : 'Selected point'}</Popup>
         </Marker>
       )}
       {circle && (

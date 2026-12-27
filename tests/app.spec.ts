@@ -289,6 +289,17 @@ test('shows the launch zone, a time estimate to the point, and a shelter message
   // The map moves so that no overlay covers the message (a trial click checks what is on top).
   await expect(popup).toHaveCount(1)
   await page.locator('.popup-shelter').click({ trial: true, position: { x: 8, y: 8 } })
+  // Again after closing it and moving the map, so that the popup would open under the search bar.
+  await page.locator('.leaflet-popup-close-button').click()
+  await expect(popup).toHaveCount(0)
+  const marker = page.locator('.air-icon[title*="Ballistic"]')
+  const top = (await marker.boundingBox())!.y
+  await page.locator('.leaflet-container').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(async () => (await marker.boundingBox())!.y).toBeLessThan(top - 60)
+  await marker.dispatchEvent('click')
+  await page.locator('.popup-shelter').click({ trial: true, position: { x: 8, y: 8 } })
 })
 
 test('sets the radius of the circle from the selected-point chip', async ({ page }) => {
@@ -403,6 +414,7 @@ test('explains blocked and unavailable locations and keeps the selected point', 
         else {
           onFix({ coords: { latitude: 50.45, longitude: 30.52, accuracy: 20 }, timestamp: Date.now() } as GeolocationPosition)
           setTimeout(() => onError!(fail(2)), 50)
+          window.addEventListener('test-withdraw-permission', () => onError!(fail(1)))
         }
       }, 50)
       return current
@@ -422,6 +434,10 @@ test('explains blocked and unavailable locations and keeps the selected point', 
   await expect(page.getByRole('alert')).toHaveCount(0)
   await page.getByRole('button', { name: 'No radius' }).click()
   await expect(page.locator('.point-chip')).toContainText('no signal, last')
+  // Withdrawn permission keeps the last position instead of going back to the point chosen before.
+  await page.evaluate(() => window.dispatchEvent(new Event('test-withdraw-permission')))
+  await expect(page.getByRole('alert')).toContainText('Location is blocked')
+  await expect(page.locator('.point-chip')).toContainText('Point 50.450, 30.520')
 })
 
 test('trends show target movement while the followed point moves', async ({ page, context }, testInfo) => {

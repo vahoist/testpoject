@@ -58,7 +58,7 @@ src/
              placeSearch (offline settlement index: KMU-2010 transliteration, normalisation, ranking; lazy loader)
   hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
              trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
-             useLiveLocation (watchPosition on/off, lost signal, errors)
+             useLiveLocation (watchPosition on/off, lost signal, errors; keeps the last position if permission is withdrawn)
              useMediaQuery (MOBILE_QUERY: keep it equal to the small-screen block in styles.css)
   components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)

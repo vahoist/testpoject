@@ -60,7 +60,7 @@ function App() {
   const location = useLiveLocation(point => {
     setFit({ point, radiusKm: radiusEnabled ? radiusKm : null })
     setPointAnnouncement(`Following your location.${radiusAsked ? '' : ' Choose whether to show a radius around it.'}`)
-  })
+  }, setFixedPoint)
   // While the device is followed, its position is the selected point.
   const selectedPoint = location.point ?? fixedPoint
   const askRadius = location.point !== null && !radiusAsked
