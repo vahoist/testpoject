@@ -22,6 +22,12 @@ export interface FocusRequest {
   seq: number
 }
 
+/** Shows a point with its radius circle, or the surrounding area when there is no radius. */
+export interface FitRequest {
+  point: Point
+  radiusKm: number | null
+}
+
 const selectedIcon = L.divIcon({
   className: 'selected-point-icon',
   html: '<span aria-hidden="true"></span>',
@@ -112,6 +118,51 @@ function FocusTarget({ focus, objects }: { focus: FocusRequest | null; objects: 
   return null
 }
 
+/** Area shown around a point without a radius circle, km. */
+const FIT_AREA_KM = 50
+
+function FitPoint({ fit }: { fit: FitRequest | null }) {
+  const map = useMap()
+  useEffect(() => {
+    if (!fit) return
+    // Keep the area clear of the target list (bottom sheet on portrait phones, right side elsewhere) and of the
+    // point chip or radius question (at the top on portrait phones, at the bottom elsewhere).
+    const box = map.getContainer().getBoundingClientRect()
+    const overlay = (selector: string) => map.getContainer().parentElement?.querySelector(selector)?.getBoundingClientRect()
+    const list = overlay('.targets-panel')
+    const chip = overlay('.point-overlay')
+    const status = overlay('.status-line-overlay') // zero-sized on desktop, where it is not shown
+    let [top, right, bottom] = [status?.height ? status.bottom - box.top : 60, 0, 0]
+    if (list && list.width > box.width * 0.9) bottom = list.height
+    else if (list) right = list.width
+    if (chip && chip.height > 0) {
+      if (chip.top - box.top < box.height / 3) top = chip.bottom - box.top
+      else bottom = Math.max(bottom, box.bottom - chip.top)
+    }
+    if (box.height - top - bottom < 60) top = 0
+    map.fitBounds(L.latLngBounds(geodesicCircle(fit.point, fit.radiusKm ?? FIT_AREA_KM)), {
+      paddingTopLeft: [10, top + 10], paddingBottomRight: [right + 10, bottom + 10]
+    })
+  }, [fit, map])
+  return null
+}
+
+/** Keeps a followed position in view, unless the user has moved the map away from it. */
+function KeepInView({ point }: { point: Point | null }) {
+  const map = useMap()
+  const previous = useRef<Point | null>(null)
+  useEffect(() => {
+    const last = previous.current
+    previous.current = point
+    if (!point || !last) return
+    const view = map.getBounds()
+    if (view.contains([last.latitude, last.longitude]) && !view.contains([point.latitude, point.longitude])) {
+      map.panTo([point.latitude, point.longitude])
+    }
+  }, [point, map])
+  return null
+}
+
 /** Whole Ukraine fits at zoom 6 on desktop; narrow or short screens (the mobile layout) start one level further out. */
 const INITIAL_ZOOM = matchesQuery(MOBILE_QUERY) ? 5 : 6
 
@@ -125,6 +176,8 @@ interface Props {
   regionsStale: boolean
   airObjects: TargetObservation[]
   selectedPoint: Point | null
+  /** The selected point follows the device position. */
+  live: boolean
   onSelect: (point: Point) => void
   radiusEnabled: boolean
   radiusKm: number
@@ -134,10 +187,11 @@ interface Props {
   highlightId: string | null
   onHighlight: (id: string | null) => void
   focus: FocusRequest | null
+  fit: FitRequest | null
 }
 
 export function AlertMap(props: Props) {
-  const { oblastAlerts, regionsStale, airObjects, selectedPoint, onSelect, radiusEnabled, radiusKm, scaleEnabled, trajectoryKm, layers, highlightId, onHighlight, focus } = props
+  const { oblastAlerts, regionsStale, airObjects, selectedPoint, live, onSelect, radiusEnabled, radiusKm, scaleEnabled, trajectoryKm, layers, highlightId, onHighlight, focus, fit } = props
   const shapes = useOblastShapes()
   const circle = useMemo(
     () => selectedPoint && radiusEnabled ? geodesicCircle(selectedPoint, radiusKm) : null,
@@ -174,6 +228,8 @@ export function AlertMap(props: Props) {
       <MapResizeHandler />
       <MapClickHandler onSelect={onSelect} />
       <FocusTarget focus={focus} objects={airObjects} />
+      <FitPoint fit={fit} />
+      <KeepInView point={live ? selectedPoint : null} />
 
       {layers.regions && shapes && oblastAlerts.map(alert => {
         const positions = shapes.get(alert.stateId)
@@ -236,8 +292,9 @@ export function AlertMap(props: Props) {
         )
       })}
       {selectedPoint && (
-        <Marker position={[selectedPoint.latitude, selectedPoint.longitude]} icon={selectedIcon} title="Selected point" alt="Selected point" zIndexOffset={1000}>
-          <Popup>Selected point</Popup>
+        <Marker key={live ? 'live' : 'fixed'} position={[selectedPoint.latitude, selectedPoint.longitude]} icon={selectedIcon}
+          title={live ? 'Your position' : 'Selected point'} alt={live ? 'Your position' : 'Selected point'} zIndexOffset={1000}>
+          <Popup>{live ? 'Your position' : 'Selected point'}</Popup>
         </Marker>
       )}
       {circle && (

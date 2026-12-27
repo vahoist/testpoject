@@ -3,7 +3,7 @@
 Read this first when resuming work. It records what exists, why, how to verify it, and what is open.
 Keep it current: update it in the same PR as any change to architecture, sources, workflow, or open issues.
 
-_Last updated: 2026-12-26 (hideable page sections, #44)._
+_Last updated: 2026-12-27 (live "My location")._
 
 ## 1. What the app is
 
@@ -28,7 +28,11 @@ Two data layers, both shown on one map and in two tables:
   Older reports, unknown statuses and reports without a valid time are excluded and counted.
 - Labels come from `subkind` when it is more specific (e.g. Banderol is reported as `kind: drone_jet`); the icon
   category always comes from `kind`. Trails are drawn only from source `trail` points (no interpolation).
-- Trajectories only along a source-provided `heading`; trends only for `locationKind: 'target'` with the same `id` and the same selected point.
+- Trajectories only along a source-provided `heading`; trends only for `locationKind: 'target'` with the same `id`.
+  A trend compares the target's previous and current positions, both measured from the current selected point, so it shows
+  the target's movement and never the user's.
+- The device location is requested only when "My location" is pressed, kept in memory only, and never stored or sent to any
+  service. Always show its accuracy and age: browsers do not say whether it comes from GPS, Wi-Fi or the IP address.
 - Regional alerts are drawn as **whole oblast shapes** (whole oblast vs part of it), never as target positions.
   District/community alerts colour their parent oblast as "part"; nothing finer is drawn.
 - Never call mapa.ua `/nearby` or push endpoints: they would send the user's point to a third party. Distances are computed in the browser.
@@ -43,13 +47,16 @@ src/
   lib/       distance (haversine) · geodesic (circle, destinationPoint) · trajectory · trends · freshness
              retry (bounded retry + poll backoff) · signals (AbortSignal fallbacks for old Safari) · snapshot (merge)
              regionAlerts (aggregate alerts per oblast: whole/part, air or other)
+             liveLocation (GPS noise filter, accuracy and error texts)
              placeSearch (offline settlement index: KMU-2010 transliteration, normalisation, ranking; lazy loader)
   hooks/     useAlertFeed (polling: no overlap, pause when hidden, backoff, offline) · useDistanceRows (distances,
              trends, sorting) · usePersistentState (localStorage, validated) · useNow (ticking clock)
+             useLiveLocation (watchPosition on/off, lost signal, errors)
              useMediaQuery (MOBILE_QUERY: keep it equal to the small-screen block in styles.css)
   components/ AlertMap (polygons, icons, trails) · TargetsPanel (overlay / mobile sheet) · AirObjectTable (full table)
              MapControls (Layers, Settings) · AlertsChip (accessible region list) · StatusCard (refresh + deploy info)
-             PointChip (selected point: radius on/off + km field, clear)
+             PointChip (selected point: radius on/off + km field, clear; accuracy and age while following the device)
+             LocateButton (follow the device position) · RadiusPrompt (asked once, localStorage `radius-asked`)
              Disclaimer (approximate-data bar: collapses to one line, never disappears; holds the Hide/Show header button)
              Legend · AirIcon · PlaceSearch (ARIA combobox: local suggestions, Find → settlements + Nominatim list, Refresh) · symbols (SVG icon set, tones) · format
   data/      oblasts.geo.json (27 simplified oblast shapes, geoBoundaries/OSM ODbL; lazily loaded)
@@ -103,6 +110,9 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
   get the target list as a right side panel. Map overlays have fixed positions; the e2e test
   "mobile W×H: … do not overlap" checks 360×640, 412×915, 640×360 and 915×412. Moving or adding an overlay means
   updating `MOBILE_OVERLAYS` in `tests/app.spec.ts`.
+- **My location:** Playwright simulates the position; real GPS (Android, iPhone, installed app) still needs a check by hand.
+  Browsers normally pause updates while the page is hidden. Following is not resumed after a reload. Only moves of 10 m or
+  more move the point (`LIVE_LOCATION` in `config.ts`). `FitPoint` in `AlertMap.tsx` measures the overlays by class name.
 - **Hideable sections (#44):** disclaimer, header, legend, status card and the full table are stored in localStorage as
   `section-disclaimer`, `-header`, `-legend`, `-status`, `-air-table`. Closed sections must still show the "approximate"
   label and any stale/unavailable/offline state. Anything that resizes the map without a window resize relies on
@@ -143,3 +153,4 @@ Branch → PR → CI → review (fix) → merge → check the deploy and the liv
 | 2026-12-26 | Phones: one-line header, collapsed disclaimer, short status line (deploy time in the ⚙ drawer on portrait phones) | #33; mockup in the issue, overlaps checked by bounding boxes in e2e |
 | 2026-12-26 | Find lists the settlement suggestions first, then Nominatim results (duplicates within 2 km dropped); identical rows show coordinates | #41; Find with a partial name replaced good suggestions with one unrelated OSM hit |
 | 2026-12-26 | Five page sections can be hidden; the disclaimer only collapses, and the header button lives in that bar | #44, covers #31; the label must stay visible, so the bar is the one place that is always there |
+| 2026-12-27 | "My location" follows the device (near real time); the radius question appears once; trends measured from the current point | Owner chose live tracking; the old rule reset the trends at every move of the point |

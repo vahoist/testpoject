@@ -53,7 +53,7 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .leaflet-container { width: 100%; height: 100%; background: #dce8ef; }
 .map-shell .leaflet-top.leaflet-left { top: 62px; }
 .overlay { position: absolute; z-index: 1000; }
-.overlay > .search-bar, .controls-overlay, .targets-panel, .legend, .status-card, .point-chip, .status-line, .gear-button {
+.overlay > .search-bar, .controls-overlay, .targets-panel, .legend, .status-card, .point-chip, .status-line, .gear-button, .locate-button, .radius-prompt, .locate-error {
   background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgb(0 0 0 / 14%);
 }
 .btn { border: 0; border-radius: 6px; background: var(--blue); color: #fff; padding: 6px 14px; font-weight: 700; min-height: 40px; }
@@ -97,7 +97,26 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .range input { width: 100%; min-height: 30px; }
 .control-note { margin: 4px 0 0; font-size: 0.78rem; color: var(--muted); }
 
-.point-chip { bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.locate-button { display: grid; place-items: center; top: 72px; left: 54px; width: 44px; height: 44px; padding: 0; color: var(--blue); }
+.locate-button.live { background: var(--blue); color: #fff; }
+.locate-button.locating svg { animation: locating 1s ease-in-out infinite alternate; }
+@keyframes locating { from { opacity: 0.25; } to { opacity: 1; } }
+
+/* Selected point: location message, radius question or point chip. */
+.point-overlay { bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.point-overlay > * { pointer-events: auto; }
+.locate-error { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 8px 8px 12px; width: max-content; max-width: min(340px, 100%); font-size: 0.85rem; border-left: 4px solid #b42318; }
+.locate-error .icon-button { flex: none; }
+.radius-prompt { max-width: 100%; display: grid; gap: 8px; padding: 10px 12px; font-size: 0.88rem; font-weight: 600; }
+.radius-prompt label { min-width: 0; display: grid; gap: 6px; }
+.radius-prompt-value input { width: 6em; min-height: 40px; margin-right: 4px; border: 1px solid #8fa1b3; border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 16px; }
+.radius-prompt-buttons { display: flex; gap: 8px; }
+/* Long labels wrap inside the buttons, so the card fits next to the target list whatever the system font. */
+.radius-prompt-buttons .btn { flex: 1; min-width: 0; padding: 6px 8px; line-height: 1.15; }
+.point-live { font-weight: 400; }
+.point-chip { max-width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.point-chip.live { flex-wrap: wrap; row-gap: 2px; padding-top: 6px; }
+.point-chip.live .point-live { flex: 1 0 100%; width: 0; white-space: normal; }
 .point-chip label { display: inline-flex; align-items: center; gap: 4px; }
 .point-radius-toggle input { width: 18px; height: 18px; margin: 0; }
 .point-radius-value input { width: 5.5em; min-height: 32px; border: 1px solid #8fa1b3; border-radius: 6px; padding: 2px 6px; font: inherit; }
@@ -225,7 +244,9 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   .status-line .status-dot { margin-right: 4px; }
   .gear-button { display: grid; place-items: center; top: 100px; left: 8px; width: 44px; height: 44px; font-size: 1.3rem; color: var(--blue); }
   .map-shell .leaflet-top.leaflet-left { top: 146px; }
-  .point-chip { top: 100px; bottom: auto; left: auto; right: 8px; transform: none; font-size: 0.78rem; gap: 6px; padding-left: 10px; }
+  .locate-button { top: 156px; left: 52px; }
+  .point-overlay { top: 100px; bottom: auto; left: 102px; right: 8px; transform: none; align-items: flex-end; }
+  .point-chip { font-size: 0.78rem; gap: 6px; padding-left: 10px; }
   .point-coords { display: none; }
   .point-radius-value input { min-height: 36px; width: 5em; font-size: 16px; }
   .controls-overlay { display: none; top: 0; left: 0; bottom: 0; width: min(330px, 88%); max-height: none; border-radius: 0 8px 8px 0; z-index: 1100; }
@@ -286,7 +307,7 @@ footer { color: #526170; font-size: 0.8rem; padding: 4px 16px 16px; }
   .targets-panel header { padding-top: 6px; }
   .targets-panel .collapse { display: inline-block; }
   .targets-panel.collapsed ul, .targets-panel.collapsed .targets-more { display: none; }
-  .point-chip { top: 100px; right: auto; left: 60px; }
+  .point-overlay { top: auto; bottom: 8px; right: 316px; align-items: flex-start; }
 }
 
 @media (prefers-reduced-motion: reduce) {
